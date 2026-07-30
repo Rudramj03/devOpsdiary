@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>08 · Infrastructure as code — DevOps Diary</title>
+<meta name="description" content="Infrastructure as code in plain language: declarative vs imperative, Terraform basics, state and locking, variables, modules, drift, Ansible playbooks, idempotency and immutable infrastructure.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="09-release.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 08</p>
+      <p class="eyebrow"><b>chapter 08</b> <span>·</span> <span>~55 min</span> <span>·</span> <span>terraform lab</span></p>
+      <h1>Infrastructure as code</h1>
+      <p class="lede">Clicking through a cloud console to create a server works exactly once. Writing that server down as code means you can review it, repeat it, destroy it, rebuild it identically, and know six months later why it exists.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#why">The problem with clicking</a></li>
+        <li><a href="#declarative">Declarative vs imperative</a></li>
+        <li><a href="#terraform">Terraform in five files</a></li>
+        <li><a href="#loop">plan, apply, destroy</a></li>
+        <li><a href="#state">State: the crown jewels</a></li>
+        <li><a href="#vars">Variables and outputs</a></li>
+        <li><a href="#modules">Modules and environments</a></li>
+        <li><a href="#drift">Drift and the manual fix</a></li>
+        <li><a href="#ansible">Ansible: configuring what exists</a></li>
+        <li><a href="#immutable">Immutable infrastructure</a></li>
+        <li><a href="#cicd">IaC in a pipeline</a></li>
+        <li><a href="#lab">Lab: infrastructure you can destroy</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="why"><span class="h2num">TOPIC 01</span>The problem with clicking</h2>
+      <p>You create a server in a web console: pick a size, a network, a disk, three security rules, tick two boxes. It works. Six months later:</p>
+      <ul>
+        <li>Nobody knows why one of those boxes is ticked, so nobody dares untick it.</li>
+        <li>The staging server was built by someone else on a different afternoon and behaves differently, which is why the bug "only happens in staging".</li>
+        <li>The person who built it has left, and the reasoning left with them.</li>
+        <li>Recreating it in another region means repeating forty clicks from memory.</li>
+        <li>There is no record of who changed the firewall rule last Tuesday, or why.</li>
+      </ul>
+      <p><b>Infrastructure as code</b> means the servers, networks, databases, DNS records and permissions are described in text files, kept in Git, reviewed in pull requests, and applied by a tool. Infrastructure gains everything code already has: history, review, diffs, rollback and repeatability.</p>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Two ways to build the same kitchen. One: instruct the carpenter verbally, day by day, adjusting as you go — beautiful, and utterly unrepeatable. Two: a measured drawing. The drawing can be checked before anything is cut, handed to a different carpenter in another city and produce the same kitchen, and when you want the shelf moved you change the drawing rather than arguing about what was agreed in March.</p>
+      </div>
+
+      <h2 id="declarative"><span class="h2num">TOPIC 02</span>Declarative vs imperative</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th></th><th>Imperative (a script)</th><th>Declarative (Terraform)</th></tr></thead>
+          <tbody>
+            <tr><td>You write</td><td>The steps to take</td><td>The end state you want</td></tr>
+            <tr><td>Example</td><td>"create a server, then attach a disk"</td><td>"a server with this disk exists"</td></tr>
+            <tr><td>Run it twice</td><td>Two servers (unless you wrote guards)</td><td>No change — it already matches</td></tr>
+            <tr><td>Partial failure</td><td>Unclear state; rerunning may double up</td><td>Rerun; it completes what is missing</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Declarative tools compare <em>desired</em> state with <em>actual</em> state and work out the difference themselves. That property — running it again is always safe — is <b>idempotency</b>, and it is the same reconciliation idea as the Kubernetes thermostat in chapter 07. Once you spot the pattern you will see it everywhere in this field.</p>
+
+      <h2 id="terraform"><span class="h2num">TOPIC 03</span>Terraform in five files</h2>
+      <p>Terraform (and its fork OpenTofu) creates and manages infrastructure across providers — AWS, Azure, GCP, Cloudflare, GitHub, even Kubernetes. The language is HCL. Here is a complete, realistic little stack:</p>
+
+      <div class="term">
+        <div class="term__bar">versions.tf — pin everything</div>
+<pre>terraform {
+  required_version = "~&gt; 1.9"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~&gt; 5.60"          <i># allow patches, not surprises</i>
+    }
+  }
+
+  backend "s3" {                   <i># shared state, see topic 05</i>
+    bucket       = "acme-tfstate"
+    key          = "prod/web/terraform.tfstate"
+    region       = "ap-south-1"
+    use_lockfile = true            <i># prevents two people applying at once</i>
+  }
+}
+
+provider "aws" {
+  region = var.region
+  default_tags {
+    tags = {                       <i># tag everything: this is how you</i>
+      Environment = var.environment  <i># answer "what is this and whose bill?"</i>
+      ManagedBy   = "terraform"
+      Repo        = "acme/infra"
+    }
+  }
+}</pre>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">main.tf — the resources</div>
+<pre><i># look up the newest Ubuntu image instead of hard-coding an AMI id</i>
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"]
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
+  }
+}
+
+resource "aws_security_group" "web" {
+  name        = "${var.environment}-web"
+  description = "HTTP/HTTPS in, everything out"
+  vpc_id      = var.vpc_id
+
+  ingress {
+    description = "HTTPS from the internet"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    description = "SSH from the office VPN only"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = [var.admin_cidr]     <i># never 0.0.0.0/0 (chapter 03)</i>
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_instance" "web" {
+  count                  = var.instance_count
+  ami                    = data.aws_ami.ubuntu.id
+  instance_type          = var.instance_type
+  subnet_id              = var.subnet_ids[count.index % length(var.subnet_ids)]
+  vpc_security_group_ids = [aws_security_group.web.id]   <i># ← the dependency</i>
+
+  root_block_device {
+    volume_size = 20
+    encrypted   = true
+  }
+
+  tags = { Name = "${var.environment}-web-${count.index + 1}" }
+}</pre>
+      </div>
+
+      <p>Notice <code>aws_security_group.web.id</code> inside the instance. That reference is how Terraform builds a dependency graph and works out the order by itself — you never write "create the security group first". Four block types cover almost everything: <code>resource</code> (something to create), <code>data</code> (something to look up), <code>variable</code> (input), <code>output</code> (result).</p>
+
+      <h2 id="loop"><span class="h2num">TOPIC 04</span>plan, apply, destroy</h2>
+      <div class="term">
+        <div class="term__bar">terminal · the daily loop</div>
+<pre><b>terraform init</b>              <i># download providers, connect the backend</i>
+<b>terraform fmt -recursive</b>    <i># canonical formatting (put this in CI)</i>
+<b>terraform validate</b>          <i># syntax and type checking</i>
+
+<b>terraform plan -out=tfplan</b>  <i># the dry run. READ IT. every line.</i>
+<i>Plan: 3 to add, 1 to change, 0 to destroy.</i>
+
+<b>terraform apply tfplan</b>      <i># apply exactly the plan you reviewed</i>
+
+<b>terraform show</b>              <i># what exists now, per state</i>
+<b>terraform output alb_dns</b>    <i># a value another system needs</i>
+<b>terraform destroy</b>           <i># tear it all down (your wallet's best friend)</i></pre>
+      </div>
+      <div class="note">
+        <span class="note__k">read the plan, especially the word "destroy"</span>
+        <p><code>plan</code> is the whole safety mechanism. Learn to read the symbols: <code>+</code> create, <code>~</code> update in place, <code>-/+</code> <b>destroy and recreate</b>, <code>-</code> destroy. The dangerous one is <code>-/+</code>: changing an attribute that cannot be modified in place quietly means replacing a live resource. On a database, that is data loss written in a diff you skimmed. If a plan proposes destroying something you did not expect, stop and find out why before typing yes.</p>
+      </div>
+
+      <h2 id="state"><span class="h2num">TOPIC 05</span>State: the crown jewels</h2>
+      <p>Terraform keeps a <b>state file</b> mapping your code to the real resource IDs it created — "the instance named web-1 is <code>i-0abc123</code>". Without it, Terraform has no idea what it owns, and a plan would propose creating everything again.</p>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>State is the property register. The code is your plan for the neighbourhood; the register records which house on the ground corresponds to which plot on the plan. Lose the register and the government cannot tell your house from anyone else's — it is not that your house vanished, it is that ownership can no longer be proven. Terraform behaves the same way: no state, no idea, so it builds a second house.</p>
+      </div>
+      <p>Rules that separate professionals from people about to have a bad week:</p>
+      <ul>
+        <li><b>Never keep state only on a laptop, and never commit it to Git.</b> Use a remote backend (S3, Azure Blob, GCS, Terraform Cloud).</li>
+        <li><b>Always enable locking.</b> Two engineers applying at once with no lock is how state gets corrupted.</li>
+        <li><b>Treat state as a secret.</b> It contains resource attributes, and sometimes generated passwords, in plain text. Encrypt the bucket, restrict access.</li>
+        <li><b>Version the bucket</b> so you can recover a previous state file.</li>
+        <li><b>Separate state per environment.</b> One state file for prod and staging together means a staging mistake can plan a production change.</li>
+      </ul>
+      <div class="term">
+        <div class="term__bar">terminal · state surgery (rarely, carefully)</div>
+<pre><b>terraform state list</b>                          <i># everything Terraform manages</i>
+<b>terraform state show aws_instance.web[0]</b>
+<b>terraform import aws_instance.web i-0abc123</b>   <i># adopt an existing resource</i>
+<b>terraform state rm aws_instance.old</b>           <i># forget it (does NOT delete it)</i>
+<b>terraform state mv aws_instance.a aws_instance.b</b>  <i># after renaming in code</i>
+<b>terraform force-unlock LOCK_ID</b>                <i># only when a lock is genuinely stale</i></pre>
+      </div>
+
+      <h2 id="vars"><span class="h2num">TOPIC 06</span>Variables and outputs</h2>
+      <div class="term">
+        <div class="term__bar">variables.tf</div>
+<pre>variable "environment" {
+  description = "Deployment environment name"
+  type        = string
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "environment must be dev, staging or prod."
+  }
+}
+
+variable "instance_count" {
+  description = "How many web servers"
+  type        = number
+  default     = 2
+}
+
+variable "admin_cidr" {
+  description = "CIDR allowed to SSH"
+  type        = string
+  default     = "10.8.0.0/24"
+}
+
+variable "db_password" {
+  description = "Database password — supplied from a secret store, never a file"
+  type        = string
+  sensitive   = true      <i># keeps it out of plan/apply output</i>
+}</pre>
+      </div>
+      <div class="term">
+        <div class="term__bar">outputs.tf + how values get in</div>
+<pre>output "web_private_ips" {
+  value       = aws_instance.web[*].private_ip
+  description = "Private IPs of the web servers"
+}
+
+<i># ---- supplying values, in order of precedence ----</i>
+<i># 1. -var on the command line</i>
+<i># 2. -var-file=prod.tfvars</i>
+<i># 3. terraform.tfvars / *.auto.tfvars</i>
+<i># 4. TF_VAR_environment=prod  (how CI usually does it)</i>
+<i># 5. the default in the variable block</i></pre>
+      </div>
+      <p><code>sensitive = true</code> is worth a habit: it stops a password appearing in your terminal, in CI logs, and in the pull-request comment where a plan was posted. It does <em>not</em> encrypt it in state — that is what the backend encryption is for.</p>
+
+      <h2 id="modules"><span class="h2num">TOPIC 07</span>Modules and environments</h2>
+      <p>A <b>module</b> is a folder of Terraform you can call with different inputs — a function for infrastructure. It is how you stop copy-pasting a VPC definition into three environments and then patching two of them.</p>
+      <div class="term">
+        <div class="term__bar">layout that scales without pain</div>
+<pre>infra/
+├── modules/
+│   ├── network/          <i># vpc, subnets, routing</i>
+│   ├── web-service/      <i># asg or instances + sg + load balancer</i>
+│   └── database/
+└── environments/
+    ├── staging/
+    │   ├── main.tf       <i># calls the modules with small numbers</i>
+    │   └── terraform.tfvars
+    └── prod/
+        ├── main.tf       <i># same modules, bigger numbers, own state</i>
+        └── terraform.tfvars</pre>
+      </div>
+      <div class="term">
+        <div class="term__bar">environments/prod/main.tf</div>
+<pre>module "network" {
+  source      = "../../modules/network"
+  environment = "prod"
+  cidr_block  = "10.0.0.0/16"
+}
+
+module "web" {
+  source         = "../../modules/web-service"
+  environment    = "prod"
+  vpc_id         = module.network.vpc_id
+  subnet_ids     = module.network.private_subnet_ids
+  instance_count = 6            <i># staging passes 1</i>
+  instance_type  = "t3.medium"  <i># staging passes t3.micro</i>
+}</pre>
+      </div>
+      <p>The win: staging and production are the <em>same code</em> with different numbers, so a test in staging genuinely tells you something. The moment they are two separate copies, they start drifting and staging stops being a rehearsal.</p>
+
+      <h2 id="drift"><span class="h2num">TOPIC 08</span>Drift and the manual fix</h2>
+      <p><b>Drift</b> is when reality no longer matches the code — usually because someone fixed something by hand during an incident. It is not a moral failing; at 3 a.m. you do what stops the bleeding. What matters is what happens next.</p>
+      <div class="term">
+        <div class="term__bar">the drift cycle, and how to close it</div>
+<pre>03:14  outage. someone widens a security group in the console. site recovers.
+09:00  nobody writes it down.
+      <i>now: the code says one thing, reality says another</i>
+14:00  a colleague applies an unrelated change…
+14:01  …and terraform helpfully "corrects" the drift — the outage returns.
+
+<i># detection</i>
+<b>terraform plan -detailed-exitcode</b>   <i># exit 2 = drift found (run this nightly in CI)</i>
+
+<i># the fix, in order</i>
+1. reproduce the manual change IN CODE
+2. plan → confirm it now proposes no changes
+3. commit it, with the incident number in the message</pre>
+      </div>
+      <div class="note">
+        <span class="note__k">the rule to write on the wall</span>
+        <p>Emergency console changes are allowed. Leaving them undocumented is not. Any hand-fix gets a follow-up commit the same day, or the next unrelated <code>apply</code> becomes an outage — and it will be one nobody can explain, because the code looked fine.</p>
+      </div>
+
+      <h2 id="ansible"><span class="h2num">TOPIC 09</span>Ansible: configuring what exists</h2>
+      <p>Terraform <em>creates</em> infrastructure. <b>Ansible</b> <em>configures</em> it: install packages, write config files, manage services, deploy code. It works over plain SSH with no agent to install, and its tasks are written to be idempotent — "ensure this package is present", not "run apt install".</p>
+      <div class="term">
+        <div class="term__bar">playbook.yml</div>
+<pre>- name: Configure web servers
+  hosts: web
+  become: true                    <i># use sudo</i>
+
+  vars:
+    app_port: 3000
+
+  tasks:
+    - name: Install packages
+      ansible.builtin.apt:
+        name: [nginx, curl, jq]
+        state: present            <i># "present", not "install" — declarative</i>
+        update_cache: true
+
+    - name: Deploy nginx site config
+      ansible.builtin.template:
+        src: templates/site.conf.j2
+        dest: /etc/nginx/sites-available/app.conf
+        mode: "0644"
+      notify: reload nginx        <i># only reloads IF this task changed something</i>
+
+    - name: Ensure nginx is running and enabled
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+  handlers:
+    - name: reload nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded</pre>
+      </div>
+      <div class="term">
+        <div class="term__bar">terminal · running it</div>
+<pre><b>ansible-inventory --list</b>
+<b>ansible all -m ping</b>                        <i># can I reach every host?</i>
+<b>ansible-playbook playbook.yml --check --diff</b> <i># dry run, show the diffs</i>
+<b>ansible-playbook playbook.yml --limit web-01</b> <i># one host first, always</i>
+<b>ansible-playbook playbook.yml</b>
+<i>PLAY RECAP: web-01 : ok=6 changed=2 failed=0</i>          <i># ← run again: changed=0</i></pre>
+      </div>
+      <p>That last detail is the whole idea: a second run reports <code>changed=0</code>, because everything is already as declared. If a playbook reports changes on every run, some task is not idempotent — and that is a bug, because you can no longer tell "nothing to do" from "something moved".</p>
+
+      <h2 id="immutable"><span class="h2num">TOPIC 10</span>Immutable infrastructure</h2>
+      <p>Two philosophies for updating a server:</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th></th><th>Mutable (configure in place)</th><th>Immutable (replace)</th></tr></thead>
+          <tbody>
+            <tr><td>Update process</td><td>SSH or Ansible changes the running server</td><td>Build a new image, boot new servers, remove old ones</td></tr>
+            <tr><td>Rollback</td><td>Try to undo the change</td><td>Boot the previous image</td></tr>
+            <tr><td>Drift risk</td><td>Accumulates over years</td><td>Near zero — nothing lives long enough to drift</td></tr>
+            <tr><td>Tooling</td><td>Ansible, Chef, Puppet</td><td>Packer + Terraform, or containers (chapters 06–07)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Repairing a rented scooter versus swapping it for another from the rack. Repairs accumulate: this one has a soft brake, that one a rattling mirror, and eventually no two are alike — the "snowflake server" problem. Swapping means every rider gets a known machine, and a bad batch is withdrawn rather than nursed. Containers made this cheap enough to be the default.</p>
+      </div>
+      <p>You will meet both. Mutable is normal in long-lived enterprise estates; immutable is the direction of travel and what containers give you almost for free. The habit to carry either way: <b>servers are cattle, not pets</b> — anything you would be reluctant to delete and rebuild is a risk you have not measured.</p>
+
+      <h2 id="cicd"><span class="h2num">TOPIC 11</span>IaC in a pipeline</h2>
+      <div class="term">
+        <div class="term__bar">.github/workflows/terraform.yml (abridged)</div>
+<pre>on:
+  pull_request:
+    paths: ['infra/**']
+  push:
+    branches: [main]
+    paths: ['infra/**']
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write        <i># OIDC → short-lived cloud creds, no static keys</i>
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init
+      - run: terraform validate
+      - run: terraform plan -no-color -out=tfplan
+      - run: tfsec . || true             <i># security scan (chapter 11)</i>
+      <i># post the plan as a PR comment so a human reviews the diff</i>
+
+  apply:
+    needs: plan
+    if: github.ref == 'refs/heads/main'
+    environment: production              <i># requires a manual approval</i>
+    runs-on: ubuntu-latest
+    steps: [ ... terraform apply ... ]</pre>
+      </div>
+      <p>The shape that works: <b>plan on the pull request, apply only from main, with a human approving production.</b> The plan output in the PR is the review artefact — it is far easier to spot "this will destroy the database" in a diff than in a terminal at the end of a long day.</p>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>IaC gives infrastructure what code already has: review, history, diffs, repeatability.</li>
+          <li>Declarative = describe the end state; re-running is safe. That property is idempotency.</li>
+          <li>Terraform creates; Ansible configures. Both belong in Git.</li>
+          <li>State maps code to real resources. Remote, locked, encrypted, versioned, one per environment.</li>
+          <li>Read every plan. <code>-/+</code> means destroy and recreate.</li>
+          <li>Modules keep staging and production the same code with different numbers.</li>
+          <li>Manual console fixes are fine in an emergency and must be written back into code the same day.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>Infrastructure you can destroy</h2>
+      <div class="lab">
+        <span class="lab__k">55 minutes · no cloud account needed for steps 1–5</span>
+        <h4>Learn the loop with the Docker provider, then read a cloud plan</h4>
+        <ol>
+          <li><b>No-cost start:</b> install Terraform and use the <code>kreuzwerker/docker</code> provider. Write a config that pulls <code>nginx:alpine</code> and runs a container on port 8080. Run <code>init</code>, <code>plan</code>, <code>apply</code>, then curl it. You have just used Terraform for real.</li>
+          <li>Run <code>terraform apply</code> again. Note it reports no changes — this is idempotency, and it is the whole point.</li>
+          <li>Change the published port to 8081 and plan. Read the symbols carefully: does it propose <code>~</code> or <code>-/+</code>? Explain to yourself why.</li>
+          <li><b>Create drift:</b> stop the container by hand with <code>docker stop</code>, then run <code>terraform plan</code>. Watch Terraform notice reality has diverged and offer to fix it. Apply.</li>
+          <li><b>Inspect state:</b> <code>terraform state list</code>, then <code>terraform state show</code> on your container. Open the state file and read it — knowing what is in there is why you protect it.</li>
+          <li><b>Variables and modules:</b> extract the image name and port into variables with defaults, add an output for the container name, then move the whole thing into <code>modules/web/</code> and call it twice with different ports. Apply, and confirm two containers.</li>
+          <li><code>terraform destroy</code>. Confirm with <code>docker ps</code> that nothing is left. The confidence to destroy is the real deliverable of this chapter.</li>
+          <li><b>If you have a cloud free tier:</b> write the security group and one small instance from topic 03, and run <code>plan</code> only. Read all of it. Then, if you apply, set a calendar reminder to <code>destroy</code> — a forgotten resource is the most common first cloud bill shock.</li>
+          <li><b>Stretch:</b> add the plan-on-PR workflow from topic 11 to a repo, with <code>terraform fmt -check</code> as a gate.</li>
+        </ol>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">A teammate deletes their local <code>terraform.tfstate</code> and runs <code>terraform apply</code> against production. What happens?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Terraform believes nothing exists and tries to create a duplicate of everything</span></button>
+          <button class="opt" type="button"><span>Nothing — Terraform reads the current state from the cloud provider</span></button>
+          <button class="opt" type="button"><span>It refuses to run without a state file</span></button>
+          <button class="opt" type="button"><span>It destroys the existing infrastructure</span></button>
+        </div>
+        <p class="quiz__why">Terraform does not discover existing resources; it trusts state. With an empty state, desired minus actual equals "create everything", so you get duplicates — and names that must be unique will fail halfway, leaving a mess. This is exactly why state belongs in a versioned, locked remote backend rather than on anyone's laptop. Recovery means restoring the state file or <code>terraform import</code> for each resource, one at a time.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Your plan output includes <code>-/+ destroy and then create replacement</code> for a database instance. What should you do?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Stop and find out which attribute forces replacement — applying it would destroy the database</span></button>
+          <button class="opt" type="button"><span>Apply it; Terraform migrates the data automatically</span></button>
+          <button class="opt" type="button"><span>Run <code>terraform refresh</code> and apply again</span></button>
+          <button class="opt" type="button"><span>Delete the resource from state and re-apply</span></button>
+        </div>
+        <p class="quiz__why">Some attributes cannot be changed in place, so Terraform replaces the resource — and it does not move your data. The plan names the culprit as "forces replacement". Options include changing the approach, using <code>lifecycle { prevent_destroy = true }</code> on critical resources as a guardrail, or planning a proper migration with snapshots. This is the single most expensive mistake in the chapter, and reading the plan is the entire defence.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">An Ansible playbook reports <code>changed=4</code> every single time it runs, even with no edits. Why does that matter?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Some tasks are not idempotent, so you can no longer distinguish "nothing to do" from a real change</span></button>
+          <button class="opt" type="button"><span>It means the playbook is running faster than normal</span></button>
+          <button class="opt" type="button"><span>Ansible always reports changes; the count is meaningless</span></button>
+          <button class="opt" type="button"><span>It indicates the inventory file is missing</span></button>
+        </div>
+        <p class="quiz__why">Idempotent tasks report <code>changed</code> only when they actually alter something, which makes the recap a useful signal — and makes <code>notify</code> handlers fire only when needed. Perpetual changes usually come from raw <code>command</code>/<code>shell</code> tasks without a <code>creates:</code> or <code>when:</code> guard. Fix them, or you lose the ability to spot drift in the noise.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="08">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="07-kubernetes.html"><small>previous</small>← 07 · Kubernetes</a>
+        <a href="09-release.html"><small>next chapter</small>09 · Continuous delivery and releasing safely →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 08 of 12</span>
+      <span><a href="../games.html#match">play: tool match</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

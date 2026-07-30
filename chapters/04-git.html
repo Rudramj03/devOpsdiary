@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>04 · Git, branches and working with humans — DevOps Diary</title>
+<meta name="description" content="Git for DevOps in plain language: the three areas, branching, merge vs rebase, conflicts, pull requests, trunk-based development, tags and versioning, and how to undo almost anything.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="05-ci.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 04</p>
+      <p class="eyebrow"><b>chapter 04</b> <span>·</span> <span>~40 min</span> <span>·</span> <span>terminal lab</span></p>
+      <h1>Git, branches and working with humans</h1>
+      <p class="lede">Git is a save-game system for code: every commit is a checkpoint you can return to. Most people learn four commands and then live in fear of the rest. This chapter gives you the mental model, so the commands stop being magic spells.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#model">The mental model</a></li>
+        <li><a href="#areas">The three areas</a></li>
+        <li><a href="#commits">Commits worth reading</a></li>
+        <li><a href="#branches">Branches are just labels</a></li>
+        <li><a href="#merge">Merge vs rebase</a></li>
+        <li><a href="#conflicts">Conflicts, calmly</a></li>
+        <li><a href="#pr">Pull requests and review</a></li>
+        <li><a href="#strategy">Branching strategies</a></li>
+        <li><a href="#tags">Tags, versions and releases</a></li>
+        <li><a href="#undo">Undoing almost anything</a></li>
+        <li><a href="#hygiene">Repo hygiene for DevOps</a></li>
+        <li><a href="#lab">Lab: the whole loop</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="model"><span class="h2num">TOPIC 01</span>The mental model</h2>
+      <p>A Git repository is a chain of <b>snapshots</b>. Each snapshot (a commit) records the full state of the project, who made it, when, why, and which commit came before it. That "came before" link is what makes the chain — and what makes history a graph you can walk.</p>
+      <p>Three facts do most of the explaining:</p>
+      <ul>
+        <li><b>A commit is immutable and identified by its hash</b> (<code>a91f3c…</code>). Change anything about it and you have a different commit with a different hash.</li>
+        <li><b>A branch is just a movable label pointing at one commit.</b> Creating a branch costs nothing — it writes 41 bytes. This is why Git encourages branching where older tools punished it.</li>
+        <li><b><code>HEAD</code> means "where I am standing right now"</b>, normally the tip of your current branch.</li>
+      </ul>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Think of a shared kitchen notebook where every recipe change is written on a new page, and no page is ever erased. A branch is a sticky tab clipped to a page — "this is the version we're testing". Moving the tab is instant and harmless; tearing pages out is what causes arguments. Git's whole design is: add pages, move tabs, never erase.</p>
+      </div>
+
+      <h2 id="areas"><span class="h2num">TOPIC 02</span>The three areas</h2>
+      <p>The single biggest source of Git confusion is not knowing which of these three places your change is currently in.</p>
+
+      <div class="term">
+        <div class="term__bar">where your change lives</div>
+<pre>  working directory        staging area (index)        repository
+  ─────────────────        ────────────────────        ──────────
+  you edit files    ──▸    git add    ──▸   git commit    ──▸  history
+  "the countertop"         "the tray"                    "the notebook"
+
+  git status      → what is where, right now
+  git diff        → countertop vs tray  (unstaged changes)
+  git diff --staged → tray vs notebook  (what will be committed)
+  git restore f   → throw away countertop changes to f
+  git restore --staged f → take f off the tray, keep the edits</pre>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Packing a parcel. The <b>working directory</b> is your desk covered in things. The <b>staging area</b> is the box you are choosing what to put in. The <b>commit</b> is sealing and labelling it. Staging exists so that one messy afternoon can be committed as three clean, separately-labelled parcels — which is exactly what makes a rollback surgical later.</p>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">terminal · the daily loop</div>
+<pre><b>git status</b>                       <i># run this constantly. it is free.</i>
+<b>git add src/cache.js</b>             <i># stage one file</i>
+<b>git add -p</b>                       <i># stage selected chunks — great for tidy commits</i>
+<b>git commit -m "add redis cache for product lookups"</b>
+<b>git log --oneline --graph -10</b>    <i># see the shape of recent history</i>
+<b>git push origin feat/cache</b></pre>
+      </div>
+
+      <h2 id="commits"><span class="h2num">TOPIC 03</span>Commits worth reading</h2>
+      <p>Commit messages are documentation written at the only moment you fully understand the change. Six months later, during an incident, someone will run <code>git log</code> on the file that broke and read yours. Write for that person.</p>
+      <div class="term">
+        <div class="term__bar">a good commit message</div>
+<pre>fix(checkout): stop double-charging on retry
+
+Stripe retries a request when our response takes over 10s. We had no
+idempotency key, so the retry created a second charge.
+
+Adds an idempotency key derived from the order id, and lowers our
+own timeout to 8s so we fail before Stripe retries.
+
+Fixes #4182</pre>
+      </div>
+      <p><b>Conventional commits</b> — <code>feat:</code>, <code>fix:</code>, <code>chore:</code>, <code>docs:</code>, <code>refactor:</code>, <code>test:</code>, <code>ci:</code> — are worth adopting because tools can read them: version numbers and changelogs can be generated automatically from the prefixes (chapter 09). Rules of thumb: subject in the imperative and under ~60 characters; body explains <em>why</em>, not <em>what</em> (the diff already says what); one logical change per commit.</p>
+
+      <h2 id="branches"><span class="h2num">TOPIC 04</span>Branches are just labels</h2>
+      <div class="term">
+        <div class="term__bar">terminal · branching</div>
+<pre><b>git switch -c feat/cache</b>          <i># create + switch (old form: checkout -b)</i>
+<b>git switch main</b>                   <i># move between branches</i>
+<b>git branch -a</b>                     <i># list local + remote branches</i>
+<b>git branch -d feat/cache</b>          <i># delete merged branch (-D forces)</i>
+
+<b>git fetch origin</b>                  <i># download refs, change nothing locally</i>
+<b>git pull</b>                          <i># fetch + merge into current branch</i>
+<b>git pull --rebase</b>                 <i># fetch + replay your commits on top (tidier)</i></pre>
+      </div>
+      <div class="note">
+        <span class="note__k">fetch vs pull</span>
+        <p><code>fetch</code> is reading the news; <code>pull</code> is reading it and immediately rearranging your desk to match. When you are unsure of the state of things — mid-conflict, mid-rebase, mid-panic — <code>fetch</code> then <code>git log --oneline origin/main..HEAD</code> shows you exactly what you have that the remote does not.</p>
+      </div>
+
+      <h2 id="merge"><span class="h2num">TOPIC 05</span>Merge vs rebase</h2>
+      <p>Both answer "my branch is behind main, what now?" — differently.</p>
+
+      <div class="term">
+        <div class="term__bar">the same situation, two outcomes</div>
+<pre><i># starting point: main moved on while you worked</i>
+main    A───B───C───D
+                 \
+feat              E───F        (your two commits)
+
+<i># git merge main → a merge commit joins the histories</i>
+main    A───B───C───D───────M
+                 \         /
+feat              E───F───┘     history is true but braided
+
+<i># git rebase main → your commits are recreated on top of D</i>
+main    A───B───C───D
+                     \
+feat                  E'──F'    linear, but E' and F' are NEW commits</pre>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th></th><th>Merge</th><th>Rebase</th></tr></thead>
+          <tbody>
+            <tr><td>History</td><td>Preserves exactly what happened</td><td>Rewritten to look linear</td></tr>
+            <tr><td>Hashes</td><td>Unchanged</td><td>New hashes for your commits</td></tr>
+            <tr><td>Safe on shared branches</td><td>Yes</td><td><b>No</b> — it rewrites what others may have pulled</td></tr>
+            <tr><td>Best for</td><td>Bringing a finished branch into main</td><td>Tidying your own branch before review</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Merging is stapling your pages into the notebook with a note saying "these were written in parallel". Rebasing is copying your pages out in fresh handwriting after everyone else's, then throwing the originals away. The copy reads beautifully — but if a colleague had already photocopied your original pages, their copy and yours no longer match. Hence the one rule: <b>never rebase a branch other people are working on.</b></p>
+      </div>
+
+      <p>The practical convention most teams land on: rebase your own feature branch onto main while you work (keeps review clean), then merge — often squashed — into main via a pull request.</p>
+
+      <h2 id="conflicts"><span class="h2num">TOPIC 06</span>Conflicts, calmly</h2>
+      <p>A conflict means two commits changed the same lines and Git will not guess. It is not an error; it is a question.</p>
+      <div class="term">
+        <div class="term__bar">what a conflict looks like in the file</div>
+<pre>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD                 <i>← what is on your current branch</i>
+  const TIMEOUT = 5000;
+=======
+  const TIMEOUT = 8000;        <i>← what is coming in</i>
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; main</pre>
+      </div>
+      <div class="term">
+        <div class="term__bar">terminal · resolving</div>
+<pre><b>git status</b>                    <i># lists exactly which files conflict</i>
+<i># edit each file: keep one side, the other, or write the correct third thing.</i>
+<i># delete all the &lt;&lt;&lt;, ===, &gt;&gt;&gt; markers.</i>
+<b>git add src/config.js</b>        <i># "resolved"</i>
+<b>git commit</b>                   <i># finishes a merge</i>
+<b>git rebase --continue</b>        <i># finishes a rebase step</i>
+
+<b>git merge --abort</b>            <i># escape hatch: put everything back</i>
+<b>git rebase --abort</b></pre>
+      </div>
+      <p>Two habits make conflicts rare: <b>small, short-lived branches</b> (a branch open for two hours cannot conflict much), and <b>syncing with main daily</b> instead of once at the end.</p>
+
+      <h2 id="pr"><span class="h2num">TOPIC 07</span>Pull requests and review</h2>
+      <p>A pull request is a proposal: "here is a branch, please review and merge it." For DevOps it is the control point — it is where CI runs, where scans report, and where the human conversation is recorded.</p>
+      <p>What a reviewable pull request looks like:</p>
+      <ul>
+        <li><b>Small.</b> Under ~400 changed lines gets a real review; 4,000 gets a rubber stamp.</li>
+        <li><b>One purpose.</b> A refactor and a bug fix in one PR means neither can be reverted alone.</li>
+        <li><b>A description that answers three questions:</b> what changes, why, and how you know it works.</li>
+        <li><b>Green checks.</b> Never ask a human to review something the robots have not approved (chapter 05).</li>
+      </ul>
+      <p>As a reviewer, ask about behaviour rather than style — style belongs to a formatter. Useful questions: What happens when this fails? Is anything here irreversible? How would we notice if this broke in production? Are secrets or credentials involved?</p>
+      <div class="note">
+        <span class="note__k">branch protection — the settings that matter</span>
+        <p>On <code>main</code>: require a pull request, require CI to pass, require at least one approval, forbid force-pushes, and prefer linear history. Five checkboxes that eliminate the entire category of "someone pushed straight to main on a Friday".</p>
+      </div>
+
+      <h2 id="strategy"><span class="h2num">TOPIC 08</span>Branching strategies</h2>
+      <dl>
+        <dt>Trunk-based development <span class="tag tag--ok">recommended</span></dt>
+        <dd>One long-lived branch (<code>main</code>), always releasable. Short branches (hours to two days) merged via PR. Unfinished work hides behind feature flags, not behind branches. This is what high-performing teams do, and what pairs naturally with CI/CD.</dd>
+        <dt>GitHub flow</dt>
+        <dd>Trunk-based plus "deploy every merge to main". Simple and effective for web services.</dd>
+        <dt>Git flow</dt>
+        <dd><code>develop</code>, <code>release/*</code>, <code>hotfix/*</code>, <code>feature/*</code>. Designed for versioned software with scheduled releases and multiple supported versions. Heavy for a web app deploying daily — you will meet it in older codebases, and it is worth knowing why it exists.</dd>
+        <dt>Environment branches (<code>dev</code> → <code>staging</code> → <code>prod</code>)</dt>
+        <dd>Common and tempting; leads to cherry-picking, drift and "which branch is production?" confusion. Better: one artifact promoted through environments (chapter 09).</dd>
+      </dl>
+
+      <h2 id="tags"><span class="h2num">TOPIC 09</span>Tags, versions and releases</h2>
+      <p>A tag is a permanent name for one commit — that is how you mark "this exact code is v2.3.0" and how a rollback knows what to go back to.</p>
+      <div class="term">
+        <div class="term__bar">terminal · tagging a release</div>
+<pre><b>git tag -a v2.3.0 -m "checkout retry fix"</b>
+<b>git push origin v2.3.0</b>
+<b>git describe --tags</b>          <i># v2.3.0-4-ga91f3c = 4 commits past v2.3.0</i>
+<b>git tag --sort=-creatordate | head -5</b></pre>
+      </div>
+      <p><b>Semantic versioning</b> — <code>MAJOR.MINOR.PATCH</code>: MAJOR for a breaking change, MINOR for a backwards-compatible feature, PATCH for a fix. The reason to care is dependency ranges: <code>^1.4.0</code> accepts 1.5.0 but not 2.0.0, so the discipline of others' version numbers directly determines whether your build breaks overnight.</p>
+      <p>For internal services, many teams skip semver entirely and tag images with the commit SHA — <code>notes-api:a91f3c</code>. It is unambiguous, automatic, and links a running container straight back to a line of code.</p>
+
+      <h2 id="undo"><span class="h2num">TOPIC 10</span>Undoing almost anything</h2>
+      <div class="term">
+        <div class="term__bar">terminal · the recovery table</div>
+<pre><i># I changed a file and want the committed version back</i>
+<b>git restore src/app.js</b>
+
+<i># I staged something by mistake (keep the edit)</i>
+<b>git restore --staged src/app.js</b>
+
+<i># my last commit message is wrong / I forgot a file (NOT yet pushed)</i>
+<b>git commit --amend</b>
+
+<i># undo the last commit, keep changes staged</i>
+<b>git reset --soft HEAD~1</b>
+
+<i># undo the last commit and DISCARD the changes (dangerous)</i>
+<b>git reset --hard HEAD~1</b>
+
+<i># the commit is already pushed: add a new commit that reverses it</i>
+<b>git revert a91f3c</b>            <i># the only safe undo for shared history</i>
+
+<i># park work in progress and come back to it</i>
+<b>git stash push -m "half-done cache"</b>
+<b>git stash list &amp;&amp; git stash pop</b>
+
+<i># I did something terrible and lost commits</i>
+<b>git reflog</b>                   <i># every position HEAD has held, for ~90 days</i>
+<b>git reset --hard HEAD@{4}</b>    <i># travel back to before the mistake</i>
+
+<i># which commit introduced this bug? (binary search, brilliant and underused)</i>
+<b>git bisect start &amp;&amp; git bisect bad &amp;&amp; git bisect good v2.2.0</b></pre>
+      </div>
+      <div class="note">
+        <span class="note__k">reset vs revert — get this right once</span>
+        <p><code>reset</code> rewrites <em>your local</em> history: fine for commits nobody has seen. <code>revert</code> makes a new commit that undoes an old one: the correct tool for anything already pushed, because it changes nothing anyone else has. And <code>git reflog</code> is the reason almost nothing in Git is truly lost — before you panic, look there.</p>
+      </div>
+
+      <h2 id="hygiene"><span class="h2num">TOPIC 11</span>Repo hygiene for DevOps</h2>
+      <ul>
+        <li><b>A real <code>.gitignore</code>.</b> Never commit <code>node_modules/</code>, <code>.env</code>, <code>*.pem</code>, <code>.terraform/</code>, <code>*.tfstate</code>, build output or IDE folders.</li>
+        <li><b>Never commit secrets.</b> If you do, and push: assume it is compromised, rotate the credential first, then clean history. Removing the commit is not containment — the credential is what matters (chapter 11).</li>
+        <li><b>Commit a <code>.env.example</code></b> with keys and dummy values, so a new joiner knows what configuration exists without learning any real values.</li>
+        <li><b>Keep infrastructure code in Git too.</b> Terraform, Kubernetes manifests, pipeline definitions and runbooks all belong under review like any other code — that is the whole premise of chapters 08 and 09.</li>
+        <li><b>Pre-commit hooks</b> catch problems before they leave your laptop: formatter, linter, secret scanner. Keep them fast (under a couple of seconds) or people will bypass them.</li>
+      </ul>
+      <div class="term">
+        <div class="term__bar">terminal · one-time global setup</div>
+<pre><b>git config --global user.name "Your Name"</b>
+<b>git config --global user.email "you@example.com"</b>
+<b>git config --global init.defaultBranch main</b>
+<b>git config --global pull.rebase true</b>      <i># tidier pulls</i>
+<b>git config --global alias.lg "log --oneline --graph --decorate -20"</b></pre>
+      </div>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>Commits are immutable snapshots; branches are cheap movable labels; <code>HEAD</code> is where you stand.</li>
+          <li>Working directory → staging area → repository. <code>git status</code> tells you which one your change is in.</li>
+          <li>Rebase your own branch; merge shared ones. Never rebase what others have pulled.</li>
+          <li><code>reset</code> for private history, <code>revert</code> for anything pushed, <code>reflog</code> when you think you lost work.</li>
+          <li>Short-lived branches + small PRs + branch protection is the combination that makes daily deploys possible.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>The whole loop, including the scary parts</h2>
+      <div class="lab">
+        <span class="lab__k">40 minutes · a throwaway GitHub repo</span>
+        <h4>Branch, review, conflict, revert, recover</h4>
+        <ol>
+          <li>Create an empty repo on GitHub, clone it, and commit a small <code>app.js</code> and a <code>README.md</code> on <code>main</code>. Push.</li>
+          <li>Turn on branch protection for <code>main</code>: require a pull request and forbid force-pushes.</li>
+          <li>Create <code>feat/timeout</code>, change a constant, commit with a conventional message, push, and open a pull request. Write a description that answers what/why/how-verified. Merge it.</li>
+          <li><b>Manufacture a conflict:</b> on <code>main</code>, change that same line to a third value and commit. On a new branch from the <em>old</em> main, change it to yet another value. Open a PR and watch GitHub report the conflict. Resolve it locally with <code>git rebase main</code>, read the markers, fix, <code>git add</code>, <code>git rebase --continue</code>, force-push your branch (this one is yours, so it is safe).</li>
+          <li><b>Practise a rollback:</b> merge something deliberately wrong, then <code>git revert &lt;sha&gt;</code> on main and push. Note that history now shows both the mistake and its reversal — that is a feature, not a mess.</li>
+          <li><b>Practise recovery:</b> on a scratch branch, run <code>git reset --hard HEAD~2</code> and "lose" two commits. Get them back with <code>git reflog</code> and <code>git reset --hard HEAD@{1}</code>. Do this once now, while it is not an emergency.</li>
+          <li><b>Stretch:</b> add a pre-commit hook that refuses a commit containing the string <code>AKIA</code> (the prefix of an AWS access key). Test it by trying to commit one.</li>
+        </ol>
+        <p style="margin-top:.8rem"><b>The point of step 6:</b> everyone eventually runs a destructive Git command by accident. Having recovered on purpose once means you will remember <code>reflog</code> exists on the day it matters.</p>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">You pushed a broken commit to <code>main</code> an hour ago. Four colleagues have already pulled it. What is the correct fix?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span><code>git revert &lt;sha&gt;</code> and push the new commit</span></button>
+          <button class="opt" type="button"><span><code>git reset --hard HEAD~1</code> and force-push</span></button>
+          <button class="opt" type="button"><span><code>git commit --amend</code> and force-push</span></button>
+          <button class="opt" type="button"><span>Delete and recreate the branch</span></button>
+        </div>
+        <p class="quiz__why">Once history is shared, rewriting it breaks everyone else's copy — their next pull produces a mess, and any branch based on the old commit diverges. <code>revert</code> adds a new commit that undoes the change, leaving shared history intact. Reset, amend and force-push are for commits that have never left your machine.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Why is a two-week-old feature branch a DevOps problem, not just a Git problem?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>It grows a large, conflict-prone, untested-together batch — the same batch-size risk that makes deploys dangerous</span></button>
+          <button class="opt" type="button"><span>Old branches consume significant disk space</span></button>
+          <button class="opt" type="button"><span>Git slows down with branches older than a week</span></button>
+          <button class="opt" type="button"><span>CI cannot run on branches, only on main</span></button>
+        </div>
+        <p class="quiz__why">A long branch is a large batch by another name. Its code has never been integrated with everyone else's, so conflicts pile up and the first real test of the combination happens at merge time — exactly the "big risky release" pattern chapter 01 warned about. Trunk-based development plus feature flags keeps batches small without hiding work in branches.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">You committed <code>.env</code> containing a live database password and pushed. What is the <em>first</em> thing to do?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Rotate the password — treat it as already compromised</span></button>
+          <button class="opt" type="button"><span>Rewrite history to remove the file, then carry on</span></button>
+          <button class="opt" type="button"><span>Add <code>.env</code> to <code>.gitignore</code></span></button>
+          <button class="opt" type="button"><span>Make the repository private</span></button>
+        </div>
+        <p class="quiz__why">The moment a secret is pushed it may have been cloned, cached by a mirror, or scraped by a bot within seconds. Rotation is the only action that actually removes the risk. Cleaning history, updating <code>.gitignore</code> and adding a secret scanner are all correct follow-ups — they just are not containment.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="04">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="03-networking.html"><small>previous</small>← 03 · Networking</a>
+        <a href="05-ci.html"><small>next chapter</small>05 · Continuous integration →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 04 of 12</span>
+      <span><a href="../games.html">arcade</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

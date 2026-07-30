@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>03 · Networking without the textbook — DevOps Diary</title>
+<meta name="description" content="Practical networking for DevOps: IP and subnets, DNS, ports, TCP vs UDP, HTTP status codes, TLS, reverse proxies, load balancing, firewalls — and a fixed ladder for debugging any connection problem.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="04-git.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 03</p>
+      <p class="eyebrow"><b>chapter 03</b> <span>·</span> <span>~40 min</span> <span>·</span> <span>terminal lab</span></p>
+      <h1>Networking without the textbook</h1>
+      <p class="lede">You do not need to memorise the seven-layer OSI model. You need to be able to answer one question quickly, under pressure: <em>where exactly is this request dying?</em> This chapter builds that skill from the ground up.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#journey">What happens when you type a URL</a></li>
+        <li><a href="#ip">IP addresses and subnets</a></li>
+        <li><a href="#dns">DNS: the phone book</a></li>
+        <li><a href="#ports">Ports and sockets</a></li>
+        <li><a href="#tcp">TCP vs UDP</a></li>
+        <li><a href="#http">HTTP, properly</a></li>
+        <li><a href="#tls">TLS and certificates</a></li>
+        <li><a href="#proxy">Reverse proxies and load balancers</a></li>
+        <li><a href="#firewall">Firewalls and security groups</a></li>
+        <li><a href="#debug">The debugging ladder</a></li>
+        <li><a href="#lab">Lab: put nginx in front of an app</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="journey"><span class="h2num">TOPIC 01</span>What happens when you type a URL</h2>
+      <p>Everything else in this chapter is a detail of this sequence. Learn the order and you can bisect any failure.</p>
+
+      <div class="term">
+        <div class="term__bar">https://shop.example.com/checkout</div>
+<pre><b>1. DNS</b>      shop.example.com → 203.0.113.42        <i>"what is the address?"</i>
+<b>2. route</b>    packets find their way to that address  <i>"can I reach it?"</i>
+<b>3. TCP</b>      three-way handshake on port 443         <i>"is anyone answering?"</i>
+<b>4. TLS</b>      certificate check, keys agreed          <i>"is it really them?"</i>
+<b>5. HTTP</b>     GET /checkout, headers, cookies         <i>"here's my request"</i>
+<b>6. proxy</b>    nginx picks a healthy backend           <i>"who handles this?"</i>
+<b>7. app</b>      your code runs, maybe queries a DB      <i>"do the work"</i>
+<b>8. response</b> status code + body travel back          <i>"here's the answer"</i></pre>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Posting a letter. DNS is looking the address up in a directory; routing is the postal network moving it; TCP is the recipient signing for delivery; TLS is a tamper-proof sealed envelope only they can open; HTTP is the language the letter is written in; the reverse proxy is the mailroom that decides which desk gets it. When a letter goes missing you do not check all steps at once — you check them in order.</p>
+      </div>
+
+      <h2 id="ip"><span class="h2num">TOPIC 02</span>IP addresses and subnets</h2>
+      <p>An IP address identifies a network interface. IPv4 looks like <code>10.0.3.14</code>; IPv6 looks like <code>2001:db8::1</code>. The part that actually matters day to day is the difference between public and private, and what the <code>/24</code> means.</p>
+
+      <ul>
+        <li><b>Public</b> addresses are reachable from the internet. <b>Private</b> ranges are not routable on the internet and are reused inside every network on earth: <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>.</li>
+        <li><b>CIDR notation</b> — the <code>/n</code> — says how many leading bits are fixed as the network part. The rest is available for hosts.</li>
+        <li><b><code>127.0.0.1</code> (localhost)</b> is the machine talking to itself. <b><code>0.0.0.0</code></b>, when a server binds to it, means "listen on every interface" — which is why an app bound to <code>127.0.0.1</code> works locally but cannot be reached from outside. That single misunderstanding accounts for a huge share of "my container isn't responding" tickets.</li>
+      </ul>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>CIDR</th><th>Addresses</th><th>Typically used for</th></tr></thead>
+          <tbody>
+            <tr><td><code>/32</code></td><td>1</td><td>One exact host, e.g. a firewall rule for your office IP</td></tr>
+            <tr><td><code>/24</code></td><td>256</td><td>One subnet — a tidy default for an app tier</td></tr>
+            <tr><td><code>/20</code></td><td>4,096</td><td>A large subnet in a cloud VPC</td></tr>
+            <tr><td><code>/16</code></td><td>65,536</td><td>A whole VPC, e.g. <code>10.0.0.0/16</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A VPC is a gated township (<code>10.0.0.0/16</code>). Subnets are its lanes (<code>10.0.1.0/24</code>, <code>10.0.2.0/24</code>). Public subnets have a gate to the main road; private subnets do not, which is exactly where you put your database. A NAT gateway is the township's shared courier: private houses can send parcels out, but no stranger can walk in.</p>
+      </div>
+
+      <h2 id="dns"><span class="h2num">TOPIC 03</span>DNS: the phone book</h2>
+      <p>DNS translates names to addresses. You will meet these record types constantly:</p>
+      <dl>
+        <dt>A / AAAA</dt><dd>Name → IPv4 / IPv6 address. <code>api.example.com → 203.0.113.42</code></dd>
+        <dt>CNAME</dt><dd>Name → another name. Points your domain at a load balancer's hostname that may change IPs.</dd>
+        <dt>MX</dt><dd>Where email for this domain goes.</dd>
+        <dt>TXT</dt><dd>Free text. Used for domain verification and email anti-spoofing (SPF/DKIM).</dd>
+        <dt>NS</dt><dd>Which nameservers are authoritative for this domain.</dd>
+      </dl>
+
+      <p><b>TTL</b> (time to live) is how many seconds resolvers may cache an answer. It is the reason DNS changes seem not to work: your browser, your OS, your router and your ISP may all be holding the old answer. Before a planned migration, drop the TTL to 60 seconds a day in advance; afterwards, raise it again.</p>
+
+      <div class="term">
+        <div class="term__bar">terminal · asking DNS directly</div>
+<pre><b>dig api.example.com +short</b>          <i># just the answer</i>
+<b>dig api.example.com</b>                 <i># full answer, with TTL</i>
+<b>dig api.example.com @8.8.8.8</b>        <i># ask a specific resolver — is it just MY cache?</i>
+<b>dig +trace api.example.com</b>          <i># follow the delegation from the root down</i>
+<b>dig -t MX example.com +short</b>
+<b>host api.example.com</b>                <i># shorter output</i>
+<b>getent hosts api.example.com</b>        <i># what the OS resolves, /etc/hosts included</i>
+<b>cat /etc/hosts</b>                      <i># local overrides — check this before panicking</i></pre>
+      </div>
+
+      <h2 id="ports"><span class="h2num">TOPIC 04</span>Ports and sockets</h2>
+      <p>An IP address gets you to the machine; a <b>port</b> gets you to the right program on it. A connection is identified by four things — source IP, source port, destination IP, destination port — and that tuple is a <b>socket</b>.</p>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Port</th><th>Service</th><th>Port</th><th>Service</th></tr></thead>
+          <tbody>
+            <tr><td>22</td><td>SSH</td><td>5432</td><td>PostgreSQL</td></tr>
+            <tr><td>80</td><td>HTTP</td><td>3306</td><td>MySQL</td></tr>
+            <tr><td>443</td><td>HTTPS</td><td>6379</td><td>Redis</td></tr>
+            <tr><td>53</td><td>DNS</td><td>9090</td><td>Prometheus</td></tr>
+            <tr><td>25 / 587</td><td>SMTP</td><td>3000 / 8080</td><td>App defaults</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>The IP is the building's street address; the port is the flat number. "Connection refused" means you reached the building and knocked on flat 8080, but nobody lives there. "Connection timed out" means your knock never even arrived — the gate guard (a firewall) silently dropped you. Those two errors point at completely different teams, which is why telling them apart is such a useful reflex.</p>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">terminal · who is listening</div>
+<pre><b>ss -ltnp</b>                    <i># listening TCP sockets + owning process</i>
+<i>State  Local Address:Port   Process</i>
+<i>LISTEN 0.0.0.0:80           users:(("nginx",pid=812))</i>
+<i>LISTEN 127.0.0.1:3000       users:(("node",pid=1440))   ← local only!</i>
+
+<b>ss -tn state established</b>   <i># current connections</i>
+<b>nc -zv api.internal 5432</b>    <i># can I even open that port? (great first test)</i>
+<b>curl -v telnet://db-01:5432</b> <i># same idea without nc installed</i></pre>
+      </div>
+
+      <h2 id="tcp"><span class="h2num">TOPIC 05</span>TCP vs UDP</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th></th><th>TCP</th><th>UDP</th></tr></thead>
+          <tbody>
+            <tr><td>Connection</td><td>Handshake first (SYN, SYN-ACK, ACK)</td><td>None — just send</td></tr>
+            <tr><td>Guarantees</td><td>Ordered, retransmitted, no duplicates</td><td>None; packets may vanish or arrive out of order</td></tr>
+            <tr><td>Cost</td><td>Slightly slower to start</td><td>Minimal overhead</td></tr>
+            <tr><td>Used by</td><td>HTTP, SSH, databases — anything that must be correct</td><td>DNS, video calls, game state, metrics push</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>TCP is a registered parcel with signature on delivery: slower to set up, but you know it arrived. UDP is shouting across a noisy room: if a word is lost, you carry on. For a video call that is the right trade — a re-sent frame from two seconds ago is useless. For a bank transfer it very much is not.</p>
+      </div>
+
+      <h2 id="http"><span class="h2num">TOPIC 06</span>HTTP, properly</h2>
+      <p>A request is a method, a path, headers and (sometimes) a body. A response is a status code, headers and a body. That is the whole protocol.</p>
+
+      <div class="term">
+        <div class="term__bar">terminal · curl is your microscope</div>
+<pre><b>curl -i https://api.example.com/health</b>      <i># show response headers + body</i>
+<b>curl -v https://api.example.com/health</b>      <i># show the whole conversation</i>
+<b>curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' https://example.com</b>
+<i>200 0.184s</i>
+
+<i># POST some JSON with a token</i>
+<b>curl -X POST https://api.example.com/orders \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"item":"tea","qty":2}'</b>
+
+<b>curl -I https://example.com</b>                 <i># headers only (HEAD request)</i>
+<b>curl --resolve api.example.com:443:10.0.3.14 https://api.example.com/</b>
+<i># ↑ test a specific server behind a DNS name — perfect during a migration</i></pre>
+      </div>
+
+      <h3>Status codes as a triage tool</h3>
+      <ul>
+        <li><b>2xx — worked.</b> <code>200</code> OK, <code>201</code> created, <code>204</code> no content.</li>
+        <li><b>3xx — go elsewhere.</b> <code>301</code> permanent, <code>302</code> temporary, <code>304</code> not modified (your cache is fine).</li>
+        <li><b>4xx — the client's fault.</b> <code>400</code> malformed, <code>401</code> not authenticated, <code>403</code> authenticated but not allowed, <code>404</code> no such thing, <code>422</code> validation failed, <code>429</code> rate limited.</li>
+        <li><b>5xx — the server's fault, and yours to fix.</b> <code>500</code> unhandled error in your code, <code>502</code> bad gateway (the proxy got nothing usable from the app), <code>503</code> unavailable/overloaded, <code>504</code> gateway timeout (the app was too slow).</li>
+      </ul>
+
+      <div class="note">
+        <span class="note__k">the 502 / 504 distinction is worth money</span>
+        <p><b>502</b> = your app is not answering at all: process dead, wrong port, crashed on boot. <b>504</b> = your app answered too slowly: a hung database query, an external API with no timeout, a thread pool exhausted. Same red page for the user, completely different investigation. Ninety seconds of reading the proxy's error log tells you which one you have.</p>
+      </div>
+
+      <h2 id="tls"><span class="h2num">TOPIC 07</span>TLS and certificates</h2>
+      <p>HTTPS is HTTP inside TLS. TLS gives you three things: <b>encryption</b> (nobody can read it), <b>integrity</b> (nobody can change it), and <b>identity</b> (you are talking to who you think). Identity is the part that breaks in production.</p>
+      <p>A certificate says "this public key belongs to shop.example.com", signed by a Certificate Authority your operating system already trusts. Browsers reject it when it has expired, when the name does not match, or when the signing chain is incomplete.</p>
+
+      <div class="term">
+        <div class="term__bar">terminal · certificate checks</div>
+<pre><i># when does it expire? (put this in a monitor — expiry outages are pure own-goals)</i>
+<b>echo | openssl s_client -connect example.com:443 2&gt;/dev/null \
+  | openssl x509 -noout -dates -subject</b>
+<i>notBefore=Jun  2 00:00:00 2026 GMT</i>
+<i>notAfter=Aug 31 23:59:59 2026 GMT</i>
+
+<b>curl -vI https://example.com 2&gt;&amp;1 | grep -E 'subject|issuer|expire'</b>
+<b>openssl s_client -connect example.com:443 -servername example.com</b>
+<i># -servername matters: one IP can serve many certs (SNI)</i></pre>
+      </div>
+      <p>In practice you will use <b>Let's Encrypt</b> with <code>certbot</code>, or terminate TLS at a cloud load balancer / ingress controller and let it handle renewal. Either way: certificates are renewed automatically, and you alert on "expires in under 14 days", because a human calendar reminder is not a control.</p>
+
+      <h2 id="proxy"><span class="h2num">TOPIC 08</span>Reverse proxies and load balancers</h2>
+      <p>A <b>reverse proxy</b> sits in front of your application and speaks to clients on its behalf. It is where you put the things that should not be your app's problem: TLS, compression, caching, rate limits, redirects, and routing multiple apps onto one domain. A <b>load balancer</b> is a reverse proxy that also spreads requests across several instances and stops sending traffic to unhealthy ones.</p>
+
+      <div class="term">
+        <div class="term__bar">/etc/nginx/sites-available/notes-api</div>
+<pre>upstream notes_api {
+    server 127.0.0.1:3000;      <i># add more lines to load balance</i>
+    server 127.0.0.1:3001;
+}
+
+server {
+    listen 80;
+    server_name api.example.com;
+
+    location /health { access_log off; proxy_pass http://notes_api; }
+
+    location / {
+        proxy_pass http://notes_api;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout   30s;   <i># the difference between 502 and 504</i>
+    }
+}</pre>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">terminal · never reload a config you haven't tested</div>
+<pre><b>sudo nginx -t</b>                     <i># syntax check FIRST</i>
+<i>nginx: configuration file /etc/nginx/nginx.conf test is successful</i>
+<b>sudo systemctl reload nginx</b>       <i># reload = no dropped connections</i>
+<b>sudo tail -f /var/log/nginx/error.log</b></pre>
+      </div>
+
+      <p>Balancing strategies you should be able to name: <b>round robin</b> (in turn), <b>least connections</b> (to the least busy — better for uneven request times), <b>IP hash</b> (same client to the same server, for sticky sessions). And the feature that matters more than any of them: <b>health checks</b>, so a dead instance is removed from rotation automatically. That is what makes zero-downtime deploys possible in chapter 09.</p>
+
+      <h2 id="firewall"><span class="h2num">TOPIC 09</span>Firewalls and security groups</h2>
+      <p>A firewall decides which traffic is allowed. On a single Linux host that is <code>ufw</code> or <code>nftables</code>; in a cloud it is a <b>security group</b> attached to the instance. The model to internalise: <b>default deny, then allow the minimum</b>.</p>
+
+      <div class="term">
+        <div class="term__bar">terminal · ufw basics</div>
+<pre><b>sudo ufw default deny incoming</b>
+<b>sudo ufw default allow outgoing</b>
+<b>sudo ufw allow 22/tcp</b>              <i># do this BEFORE enabling, or lock yourself out</i>
+<b>sudo ufw allow 443/tcp</b>
+<b>sudo ufw allow from 10.0.1.0/24 to any port 5432</b>  <i># db: app subnet only</i>
+<b>sudo ufw enable</b>
+<b>sudo ufw status numbered</b></pre>
+      </div>
+      <div class="note">
+        <span class="note__k">the pattern for every tier</span>
+        <p>Load balancer: 80/443 from anywhere. App servers: 3000 from the load balancer only. Database: 5432 from the app subnet only. SSH: from a bastion or your VPN, never from <code>0.0.0.0/0</code>. If a database is reachable from the internet, that is not a hardening task for later — it is the incident that has not happened yet.</p>
+      </div>
+
+      <h2 id="debug"><span class="h2num">TOPIC 10</span>The debugging ladder</h2>
+      <p>Memorise this order. It turns "the site is down" from panic into six checks, and each rung eliminates a whole class of cause.</p>
+
+      <div class="term">
+        <div class="term__bar">climb from the bottom, stop where it breaks</div>
+<pre><b>1. does the name resolve?</b>   dig api.example.com +short
+   ✗ → DNS: wrong record, expired domain, /etc/hosts override, TTL cache
+
+<b>2. can I reach the host?</b>    ping 203.0.113.42   (ICMP may be blocked — not proof)
+   ✗ → routing, VPN, wrong subnet, instance stopped
+
+<b>3. is the port open?</b>        nc -zv api.example.com 443
+   refused → nothing listening: app crashed, wrong port, bound to 127.0.0.1
+   timeout → something is dropping packets: firewall / security group
+
+<b>4. does TLS complete?</b>       curl -vI https://api.example.com
+   ✗ → expired cert, name mismatch, missing chain, SNI
+
+<b>5. what does HTTP say?</b>      curl -i https://api.example.com/health
+   4xx → auth, path, or client problem      5xx → your app or its proxy
+
+<b>6. what do the logs say?</b>    proxy log first, then app log, then DB
+   502 → app not answering    504 → app too slow    500 → read the stack trace</pre>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A tap with no water. You do not start by dismantling the tap — you check the street supply, then the building tank, then the pipe to your flat, then the tap. Same ladder, same reason: each step is cheap and rules out everything below it. Engineers who look slow and methodical during an incident are usually the ones who finish first.</p>
+      </div>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>Request order: DNS → route → TCP → TLS → HTTP → proxy → app. Debug in that order.</li>
+          <li>Refused = nothing listening. Timeout = something is dropping the packets (firewall).</li>
+          <li>Binding to <code>127.0.0.1</code> makes a service unreachable from outside; <code>0.0.0.0</code> listens everywhere.</li>
+          <li>502 = app not answering; 504 = app too slow; 500 = app threw an error.</li>
+          <li>DNS changes are delayed by TTL caching — lower the TTL before a migration, not during one.</li>
+          <li>Firewalls: default deny, then allow the minimum per tier. Databases never face the internet.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>Put nginx in front of an app</h2>
+      <div class="lab">
+        <span class="lab__k">40 minutes · one Linux box (or WSL)</span>
+        <h4>Build the shape that runs most of the web, then break it in four ways</h4>
+        <ol>
+          <li>Run something on port 3000. Anything: <code>python3 -m http.server 3000</code> is enough. Confirm with <code>curl -i localhost:3000</code>.</li>
+          <li>Install nginx and add a server block that proxies <code>/</code> to <code>http://127.0.0.1:3000</code>, with the four <code>proxy_set_header</code> lines from above.</li>
+          <li><code>sudo nginx -t</code>, then <code>sudo systemctl reload nginx</code>. Now <code>curl -i localhost</code> should return your app through port 80. You have just built a reverse proxy.</li>
+          <li><b>Break 1 — 502:</b> stop the app on 3000 and curl again. Read the exact line nginx writes in <code>error.log</code>. Learn to recognise "connect() failed (111: Connection refused)".</li>
+          <li><b>Break 2 — 504:</b> set <code>proxy_read_timeout 2s</code>, and point it at something slow (<code>nc -l 3000</code> and never reply). Watch a gateway timeout appear after exactly two seconds.</li>
+          <li><b>Break 3 — the bind trap:</b> start your app bound to <code>127.0.0.1</code> only, and try to reach it from another machine or from your host OS. Then rebind to <code>0.0.0.0</code> and try again. This is the single most common container networking bug.</li>
+          <li><b>Break 4 — the firewall:</b> <code>sudo ufw allow 22/tcp</code>, then <code>sudo ufw enable</code>. Try to reach port 80 from elsewhere and note that it now <em>times out</em> rather than being refused. Add <code>sudo ufw allow 80/tcp</code> and watch it recover.</li>
+          <li><b>Stretch:</b> add a second app on 3001, list both in the <code>upstream</code> block, reload, and run <code>curl -s localhost/whoami</code> in a loop to see requests alternate. You have now built a load balancer.</li>
+        </ol>
+        <p style="margin-top:.8rem"><b>Why this lab matters:</b> steps 4–6 are the three failures you will actually meet, and having produced each one on purpose is what lets you recognise them in seconds later.</p>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q"><code>curl</code> to your API hangs for 30 seconds and then reports a timeout. A colleague's <code>curl</code> to the same URL is refused instantly. What does that difference tell you?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Your packets are being dropped by a firewall; theirs reach the host but nothing is listening on that port</span></button>
+          <button class="opt" type="button"><span>Both mean the app is down — the difference is only network speed</span></button>
+          <button class="opt" type="button"><span>Your DNS is broken and theirs is not</span></button>
+          <button class="opt" type="button"><span>Their TLS certificate is cached</span></button>
+        </div>
+        <p class="quiz__why">A silent drop produces a timeout; an active rejection produces "connection refused" immediately. So the two of you are hitting different obstacles: you are blocked before the host (security group, ufw, VPN), and your colleague is getting through to a host where the process is not listening. Two symptoms, two different fixes — and if DNS were the problem you would see a resolution error instead.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Your app runs fine with <code>curl localhost:3000</code> on the server, but nginx in front of it returns 502. Which cause fits best?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Any of: the app is bound only to 127.0.0.1 while nginx targets another address, the upstream port is wrong, or SELinux/AppArmor is blocking the proxy connection</span></button>
+          <button class="opt" type="button"><span>The TLS certificate has expired</span></button>
+          <button class="opt" type="button"><span>DNS is misconfigured</span></button>
+          <button class="opt" type="button"><span>The client's browser is out of date</span></button>
+        </div>
+        <p class="quiz__why">502 means nginx could not get a usable response from the upstream, so the fault is between proxy and app. Check the exact upstream address in the config against <code>ss -ltnp</code> output, then read <code>error.log</code> — it names the failing address and the OS error. Certificate and DNS problems fail earlier, before HTTP ever happens.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">You updated an A record 10 minutes ago. Some users get the new server, some the old one. Why?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Resolvers cache the old record until its TTL expires</span></button>
+          <button class="opt" type="button"><span>DNS changes require a server reboot</span></button>
+          <button class="opt" type="button"><span>You must delete the CNAME first</span></button>
+          <button class="opt" type="button"><span>A records cannot be changed once created</span></button>
+        </div>
+        <p class="quiz__why">Every resolver in the chain — browser, OS, router, ISP — may hold the answer for its TTL, so a 3600-second TTL means up to an hour of split traffic. That is why you lower the TTL to 60 seconds a day <em>before</em> a migration, and why both old and new servers must serve correctly during the overlap.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="03">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="02-linux.html"><small>previous</small>← 02 · Linux and the shell</a>
+        <a href="04-git.html"><small>next chapter</small>04 · Git, branches and working with humans →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 03 of 12</span>
+      <span><a href="../games.html">arcade</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

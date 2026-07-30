@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>07 · Kubernetes, explained slowly — DevOps Diary</title>
+<meta name="description" content="Kubernetes for beginners, one object at a time: pods, deployments, services, ingress, configmaps and secrets, probes, resources, autoscaling, Helm, and a repeatable routine for debugging a broken pod.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="08-iac.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 07</p>
+      <p class="eyebrow"><b>chapter 07</b> <span>·</span> <span>~70 min</span> <span>·</span> <span>local cluster lab</span></p>
+      <h1>Kubernetes, explained slowly</h1>
+      <p class="lede">Kubernetes has a reputation for being impossible. It is not — it is just twelve ideas introduced all at once by most tutorials. Here they arrive one at a time, each with the problem it solves, so by the end the YAML reads like sentences.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#why">What problem it solves</a></li>
+        <li><a href="#need">Do you even need it?</a></li>
+        <li><a href="#arch">The cluster, in parts</a></li>
+        <li><a href="#pods">Pods</a></li>
+        <li><a href="#deployments">Deployments and ReplicaSets</a></li>
+        <li><a href="#services">Services</a></li>
+        <li><a href="#ingress">Ingress</a></li>
+        <li><a href="#config">ConfigMaps and Secrets</a></li>
+        <li><a href="#probes">Probes</a></li>
+        <li><a href="#resources">Requests and limits</a></li>
+        <li><a href="#scaling">Scaling and rollouts</a></li>
+        <li><a href="#storage">Storage and StatefulSets</a></li>
+        <li><a href="#helm">Helm and Kustomize</a></li>
+        <li><a href="#debug">Debugging: the routine</a></li>
+        <li><a href="#lab">Lab: a real deployment</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="why"><span class="h2num">TOPIC 01</span>What problem it solves</h2>
+      <p>Chapter 06 gave you containers. Now put fifty of them across six machines and answer these questions:</p>
+      <ul>
+        <li>A container crashes at 3 a.m. Who restarts it?</li>
+        <li>A whole machine dies. Who moves its containers elsewhere?</li>
+        <li>Traffic triples on Diwali. Who starts more copies, and who tells the load balancer they exist?</li>
+        <li>You are deploying v2. Who replaces containers gradually so the site never goes down, and who puts v1 back if v2 is broken?</li>
+        <li>Which machine has room for this new container?</li>
+      </ul>
+      <p>You could answer all of that with shell scripts. Thousands of teams did, and then rewrote them, badly, one at a time. <b>Kubernetes is the shared answer:</b> you declare the desired state — "three copies of this image, reachable on this hostname, with this config" — and a control loop continuously makes reality match. That is the single most important sentence in this chapter.</p>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A thermostat, not a switch. A switch is imperative: "turn the heater on." A thermostat is declarative: "keep this room at 22°." It measures, acts, and keeps acting — if someone opens a window, it responds without being asked again. Kubernetes is a thermostat for infrastructure, and every object you write is a target setting.</p>
+      </div>
+
+      <h2 id="need"><span class="h2num">TOPIC 02</span>Do you even need it?</h2>
+      <p>An honest section, because "we'll use Kubernetes" is the most expensive reflex in the industry.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Situation</th><th>Better answer</th></tr></thead>
+          <tbody>
+            <tr><td>A static site or blog</td><td>Static hosting or a CDN</td></tr>
+            <tr><td>One app, modest traffic, small team</td><td>A VM with Compose, or a managed platform (App Runner, Cloud Run, Fly, Render)</td></tr>
+            <tr><td>Several services, several teams, need self-service deploys, autoscaling, zero-downtime releases</td><td>Kubernetes earns its cost here</td></tr>
+            <tr><td>Regulated workloads across multiple clouds or on-prem</td><td>Kubernetes, for the portable abstraction</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Learn it anyway — it is on nearly every DevOps job description, and the concepts (declarative state, reconciliation, health probes, rolling updates) transfer to everything. Just be the person who can also say when it is overkill; that answer marks you out in an interview far more than reciting object types.</p>
+
+      <h2 id="arch"><span class="h2num">TOPIC 03</span>The cluster, in parts</h2>
+      <div class="term">
+        <div class="term__bar">who does what</div>
+<pre>  CONTROL PLANE (the brain)               WORKER NODES (the muscle)
+  ┌──────────────────────────┐            ┌──────────────────────────┐
+  │ api-server               │◀── kubectl │ kubelet                  │
+  │  the only way in; every  │            │  runs containers here,   │
+  │  read and write goes here│───────────▶│  reports their health    │
+  │                          │            │                          │
+  │ etcd                     │            │ kube-proxy / CNI         │
+  │  the database: desired   │            │  wires up pod networking │
+  │  state of everything     │            │                          │
+  │                          │            │ container runtime        │
+  │ scheduler                │            │  containerd / CRI-O      │
+  │  picks a node for each   │            │                          │
+  │  new pod                 │            │  [pod] [pod] [pod]       │
+  │                          │            │                          │
+  │ controller-manager       │            └──────────────────────────┘
+  │  the control loops that  │
+  │  make reality == desired │            managed clusters (EKS/GKE/AKS)
+  └──────────────────────────┘            run the control plane for you</pre>
+      </div>
+      <p>You will spend 95% of your time talking to the api-server through <code>kubectl</code>, and the mental model that matters is the loop: <em>you change desired state → a controller notices the difference → it acts → it checks again.</em> Every strange Kubernetes behaviour you will ever debug is that loop doing exactly what you told it.</p>
+
+      <h2 id="pods"><span class="h2num">TOPIC 04</span>Pods</h2>
+      <p>A <b>pod</b> is the smallest thing Kubernetes runs: one or more containers that share a network address and can share volumes. Usually one container per pod. Containers in the same pod reach each other on <code>localhost</code>.</p>
+      <p>The crucial property: <b>pods are disposable.</b> They are never repaired — they are replaced, with a new name and a new IP. This is why you almost never create a pod directly, and why you never rely on a pod's address.</p>
+      <div class="term">
+        <div class="term__bar">pod.yaml — useful for learning, rare in production</div>
+<pre>apiVersion: v1
+kind: Pod
+metadata:
+  name: notes-api
+  labels:
+    app: notes-api
+spec:
+  containers:
+    - name: api
+      image: ghcr.io/you/notes-api:a91f3c
+      ports:
+        - containerPort: 3000
+      env:
+        - name: PORT
+          value: "3000"        <i># quoted! env values are strings (see the arcade)</i></pre>
+      </div>
+      <div class="note">
+        <span class="note__k">labels are the glue</span>
+        <p><code>labels</code> are arbitrary key/value tags, and almost every connection in Kubernetes is made by matching them: a Service finds its pods by label, a Deployment tracks its pods by label, network policies select by label. Get a label wrong and two objects that look correct will simply never find each other — that is patient 2 in the <a href="../games.html#yaml">YAML Doctor</a> game.</p>
+      </div>
+
+      <h2 id="deployments"><span class="h2num">TOPIC 05</span>Deployments and ReplicaSets</h2>
+      <p>A <b>Deployment</b> is what you actually write. It says: "keep N pods of this template running, and when I change the template, roll the change out gradually." It creates a <b>ReplicaSet</b> to hold the pods, and a new ReplicaSet for each version — which is exactly how rollback works.</p>
+
+      <div class="term">
+        <div class="term__bar">deployment.yaml — the workhorse object</div>
+<pre>apiVersion: apps/v1              <i># NOT v1 — Deployments live in apps/v1</i>
+kind: Deployment
+metadata:
+  name: notes-api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: notes-api             <i># must match template labels exactly</i>
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                <i># at most 1 extra pod during the roll</i>
+      maxUnavailable: 0          <i># never drop below 3 ready → zero downtime</i>
+  template:
+    metadata:
+      labels:
+        app: notes-api           <i># ← the labels the selector hunts for</i>
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/you/notes-api:a91f3c
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef: { name: notes-api-config }
+            - secretRef:    { name: notes-api-secrets }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { cpu: 500m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 3000 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 3000 }
+            initialDelaySeconds: 20
+            periodSeconds: 10</pre>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A shift manager with a staffing rule: "three people on the floor at all times." Someone calls in sick — she calls in a replacement without asking you. New uniforms arrive — she swaps them one person at a time so the floor is never empty, and if the new uniform turns out to be unwearable, she has the old ones on the shelf ready. That is a Deployment: replicas, rolling update, rollback.</p>
+      </div>
+
+      <h2 id="services"><span class="h2num">TOPIC 06</span>Services</h2>
+      <p>Pods come and go with new IP addresses, so you can never hard-code one. A <b>Service</b> is a stable name and address in front of a changing set of pods, with load balancing built in.</p>
+
+      <div class="term">
+        <div class="term__bar">service.yaml</div>
+<pre>apiVersion: v1
+kind: Service
+metadata:
+  name: notes-api                <i># other pods reach this as http://notes-api</i>
+spec:
+  type: ClusterIP                <i># internal only (the default, and the right default)</i>
+  selector:
+    app: notes-api               <i># any pod with this label is a backend</i>
+  ports:
+    - name: http
+      port: 80                   <i># the port ON THE SERVICE</i>
+      targetPort: 3000           <i># the port ON THE CONTAINER</i></pre>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Type</th><th>Reachable from</th><th>Use for</th></tr></thead>
+          <tbody>
+            <tr><td><code>ClusterIP</code></td><td>Inside the cluster only</td><td>Almost everything</td></tr>
+            <tr><td><code>NodePort</code></td><td>A high port on every node</td><td>Local clusters, quick tests</td></tr>
+            <tr><td><code>LoadBalancer</code></td><td>The internet, via a cloud load balancer</td><td>One or two public entry points</td></tr>
+            <tr><td><code>Headless</code> (<code>clusterIP: None</code>)</td><td>DNS returns pod IPs directly</td><td>StatefulSets, client-side balancing</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Inside the cluster, DNS gives you <code>notes-api</code> (same namespace) or <code>notes-api.payments.svc.cluster.local</code> (fully qualified). The <code>port</code>/<code>targetPort</code> confusion — service door versus container door — is patient 3 in the YAML Doctor, and it produces the maddening symptom of healthy pods behind a hanging service.</p>
+
+      <h2 id="ingress"><span class="h2num">TOPIC 07</span>Ingress</h2>
+      <p>A LoadBalancer Service per app means a cloud load balancer per app, which is expensive and unmanageable. An <b>Ingress</b> is one entry point that routes by hostname and path — the chapter-03 reverse proxy, expressed as a Kubernetes object. It needs an <b>ingress controller</b> (nginx-ingress, Traefik, or your cloud's) running in the cluster to do the actual work.</p>
+
+      <div class="term">
+        <div class="term__bar">ingress.yaml</div>
+<pre>apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: public
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt   <i># automatic TLS certificates</i>
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [api.example.com]
+      secretName: api-tls
+  rules:
+    - host: api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: notes-api
+                port: { number: 80 }
+          - path: /admin
+            pathType: Prefix
+            backend:
+              service:
+                name: admin-ui
+                port: { number: 80 }</pre>
+      </div>
+
+      <h2 id="config"><span class="h2num">TOPIC 08</span>ConfigMaps and Secrets</h2>
+      <p>One image, many environments — so configuration must come from outside the image. <b>ConfigMaps</b> hold non-sensitive settings; <b>Secrets</b> hold sensitive ones.</p>
+      <div class="term">
+        <div class="term__bar">config.yaml</div>
+<pre>apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notes-api-config
+data:
+  LOG_LEVEL: "info"
+  FEATURE_NEW_CHECKOUT: "false"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: notes-api-secrets
+type: Opaque
+stringData:                       <i># stringData: plain text in, base64 stored</i>
+  DATABASE_URL: postgres://app:hunter2@db:5432/app</pre>
+      </div>
+      <div class="note">
+        <span class="note__k">Secrets are not encrypted by default</span>
+        <p>A Kubernetes Secret is base64-encoded, which is <em>encoding</em>, not encryption — anyone who can read Secrets in that namespace can read the value. Real protection needs: RBAC so almost nobody can read them, encryption at rest for etcd, and ideally an external store (External Secrets Operator, Vault, or your cloud's secret manager) so the value never sits in Git. And never commit a Secret manifest with a real value in it (chapter 11).</p>
+      </div>
+      <p>One practical detail that surprises everyone: changing a ConfigMap does <em>not</em> restart your pods. Either mount it as a file and reload on change, or roll the deployment: <code>kubectl rollout restart deployment/notes-api</code>.</p>
+
+      <h2 id="probes"><span class="h2num">TOPIC 09</span>Probes</h2>
+      <p>Kubernetes cannot know whether your process is actually working, so you tell it how to check. Three probes, three different jobs — and confusing them is the cause of a classic restart loop.</p>
+      <dl>
+        <dt>readinessProbe — "should I get traffic?"</dt>
+        <dd>Fails → the pod is removed from the Service's backends, but not restarted. This is what makes zero-downtime rollouts real: a new pod gets traffic only once it says it is ready.</dd>
+        <dt>livenessProbe — "am I still alive?"</dt>
+        <dd>Fails → the container is restarted. Use it for deadlocks and wedged event loops. Keep it forgiving; an aggressive liveness probe on a slow-starting app produces an endless restart cycle.</dd>
+        <dt>startupProbe — "have I finished booting?"</dt>
+        <dd>Holds the liveness probe off until the app has started. The correct fix for JVM-style slow starts, instead of inflating <code>initialDelaySeconds</code>.</dd>
+      </dl>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A shop's front door and its manager. Readiness is the OPEN sign: while the till is being counted, the sign stays off and nobody is sent in — the shop is fine, just not serving. Liveness is the manager checking whether the shopkeeper has fallen asleep; if so, wake them up (restart). Pointing traffic at a shop with the sign still off is a 502; sacking a shopkeeper who was merely counting stock is a restart loop.</p>
+      </div>
+
+      <h2 id="resources"><span class="h2num">TOPIC 10</span>Requests and limits</h2>
+      <ul>
+        <li><b>requests</b> = the capacity reserved for scheduling. The scheduler places a pod only on a node with this much free. Set too high, pods stay Pending; set too low, nodes get oversubscribed.</li>
+        <li><b>limits</b> = the hard ceiling. Over the CPU limit and the container is throttled; over the memory limit and it is killed with <b>OOMKilled</b> (exit code 137).</li>
+      </ul>
+      <p>Set both on every container. Without requests, the scheduler is guessing; without limits, one leaking pod can take a whole node down with it. Get real numbers from <code>kubectl top pod</code> under load rather than guessing, then leave headroom.</p>
+
+      <h2 id="scaling"><span class="h2num">TOPIC 11</span>Scaling and rollouts</h2>
+      <div class="term">
+        <div class="term__bar">terminal · day-to-day operations</div>
+<pre><b>kubectl apply -f k8s/</b>                       <i># declarative: apply the whole folder</i>
+<b>kubectl get pods -w</b>                         <i># watch pods change state live</i>
+<b>kubectl scale deployment notes-api --replicas=5</b>
+
+<i># deploy a new version and watch the rollout</i>
+<b>kubectl set image deployment/notes-api api=ghcr.io/you/notes-api:b72d10</b>
+<b>kubectl rollout status deployment/notes-api</b>
+<b>kubectl rollout history deployment/notes-api</b>
+<b>kubectl rollout undo deployment/notes-api</b>     <i># ← the 3 a.m. command</i>
+<b>kubectl rollout restart deployment/notes-api</b>  <i># pick up new config</i></pre>
+      </div>
+      <div class="term">
+        <div class="term__bar">hpa.yaml — scale on load</div>
+<pre>apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: notes-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: notes-api
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70    <i># % of the CPU *request*</i></pre>
+      </div>
+      <p>The HPA adds pods (horizontal). The Cluster Autoscaler adds nodes when pods cannot be scheduled. Both need sensible <code>requests</code> to work at all — utilisation is measured against the request, so a wrong request makes autoscaling nonsense.</p>
+
+      <h2 id="storage"><span class="h2num">TOPIC 12</span>Storage and StatefulSets</h2>
+      <p>Pods are ephemeral, so persistent data needs a <b>PersistentVolumeClaim</b> — a request for storage that the cluster fulfils from a StorageClass (usually a cloud disk). Stateful workloads that need stable names and their own disk per replica (databases, Kafka, Elasticsearch) use a <b>StatefulSet</b> instead of a Deployment: it gives pods predictable identities (<code>db-0</code>, <code>db-1</code>) and keeps each one's volume attached across restarts.</p>
+      <div class="note">
+        <span class="note__k">honest advice</span>
+        <p>Running a production database on Kubernetes is an advanced topic: backups, failover, upgrades and disk performance all become your problem. For most teams, a managed database (RDS, Cloud SQL) with your stateless apps on Kubernetes is the right split. Know StatefulSets exist and what they solve; do not make your first cluster a database cluster.</p>
+      </div>
+
+      <h2 id="helm"><span class="h2num">TOPIC 13</span>Helm and Kustomize</h2>
+      <p>You now have five YAML files, and you need them slightly different in staging and production. Two tools solve this:</p>
+      <dl>
+        <dt>Helm</dt>
+        <dd>Templated YAML with a values file — a package manager for Kubernetes. Best for installing third-party software (<code>helm install ingress-nginx …</code>) and for teams shipping the same chart to many environments.</dd>
+        <dt>Kustomize</dt>
+        <dd>Built into <code>kubectl</code>. A plain base plus overlay patches per environment, no templating language. Often the calmer choice for your own applications.</dd>
+      </dl>
+      <div class="term">
+        <div class="term__bar">terminal · helm basics</div>
+<pre><b>helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx</b>
+<b>helm install ingress ingress-nginx/ingress-nginx -n ingress --create-namespace</b>
+<b>helm upgrade --install notes-api ./chart -f values.prod.yaml</b>
+<b>helm template ./chart -f values.prod.yaml | less</b>   <i># see the YAML before applying</i>
+<b>helm rollback notes-api 3</b></pre>
+      </div>
+
+      <h2 id="debug"><span class="h2num">TOPIC 14</span>Debugging: the routine</h2>
+      <div class="term">
+        <div class="term__bar">terminal · in this order, every time</div>
+<pre><b>kubectl get pods</b>                       <i># the STATUS column names your problem</i>
+<b>kubectl describe pod notes-api-7c9</b>    <i># scroll to Events at the bottom — the answer</i>
+<b>kubectl logs notes-api-7c9</b>            <i># what the app said</i>
+<b>kubectl logs notes-api-7c9 --previous</b> <i># what the CRASHED instance said ← key flag</i>
+<b>kubectl get events --sort-by=.lastTimestamp | tail -20</b>
+<b>kubectl exec -it notes-api-7c9 -- sh</b>  <i># look around inside</i>
+<b>kubectl port-forward svc/notes-api 8080:80</b>  <i># test the service from your laptop</i>
+<b>kubectl top pods</b>                      <i># actual CPU/memory use</i></pre>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Status</th><th>Meaning</th><th>Where to look</th></tr></thead>
+          <tbody>
+            <tr><td><code>Pending</code></td><td>Not scheduled onto any node</td><td><code>describe</code> Events: insufficient cpu/memory, no matching node, unbound PVC</td></tr>
+            <tr><td><code>ImagePullBackOff</code></td><td>Cannot fetch the image</td><td>Typo in the tag, private registry with no imagePullSecret</td></tr>
+            <tr><td><code>CrashLoopBackOff</code></td><td>Starts, dies, restarts, repeat</td><td><code>logs --previous</code>: bad config, missing env var, failed migration</td></tr>
+            <tr><td><code>OOMKilled</code> / 137</td><td>Exceeded its memory limit</td><td>Raise the limit or fix the leak; check <code>top</code></td></tr>
+            <tr><td><code>Running</code> but 0/1 ready</td><td>Readiness probe failing</td><td>Wrong path or port in the probe; app not actually up</td></tr>
+            <tr><td>Service returns nothing</td><td>No endpoints</td><td><code>kubectl get endpoints notes-api</code> — usually a label or targetPort mismatch</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><code>kubectl get endpoints &lt;service&gt;</code> deserves special mention: if it is empty, the Service is matching no pods, and you have a label or port problem rather than an application problem. That one command routinely saves an hour.</p>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>You declare desired state; controllers continuously reconcile reality to it.</li>
+          <li>Pods are disposable. Deployments manage pods. Services give a stable address. Ingress routes from outside.</li>
+          <li>Labels and selectors connect everything — a mismatch means silence, not an error.</li>
+          <li><code>port</code> is the Service's door, <code>targetPort</code> is the container's door.</li>
+          <li>Readiness controls traffic; liveness controls restarts; startup protects slow boots.</li>
+          <li>Always set requests and limits. OOMKilled = exit 137 = over the memory limit.</li>
+          <li>Debugging order: <code>get pods</code> → <code>describe</code> (read Events) → <code>logs --previous</code> → <code>get endpoints</code>.</li>
+          <li><code>kubectl rollout undo</code> is the fastest fix in an incident.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>A real deployment on a local cluster</h2>
+      <div class="lab">
+        <span class="lab__k">70 minutes · kind, minikube, or Docker Desktop's Kubernetes</span>
+        <h4>Deploy, expose, roll out, break, recover</h4>
+        <ol>
+          <li>Create a cluster: <code>kind create cluster</code> (or <code>minikube start</code>). Verify with <code>kubectl get nodes</code>.</li>
+          <li>Deploy something known-good first, so you separate "learning Kubernetes" from "debugging my app": <code>kubectl create deployment web --image=nginx --replicas=3</code>, then <code>kubectl get pods -w</code>.</li>
+          <li>Expose it: <code>kubectl expose deployment web --port=80</code>, then <code>kubectl port-forward svc/web 8080:80</code> and curl it.</li>
+          <li>Now write real YAML. Create <code>k8s/deployment.yaml</code> and <code>k8s/service.yaml</code> for your chapter-06 image (load it into kind with <code>kind load docker-image notes-api:v1</code>). Include probes, resources, and a ConfigMap. <code>kubectl apply -f k8s/</code>.</li>
+          <li><b>Watch a rolling update:</b> in one terminal run <code>kubectl get pods -w</code>; in another, <code>kubectl set image deployment/notes-api api=notes-api:v2</code>. Observe old pods terminating only as new ones become ready.</li>
+          <li><b>Break 1 — bad image:</b> set the image to <code>notes-api:nope</code>. Find <code>ImagePullBackOff</code>, confirm it in <code>describe</code>, then <code>kubectl rollout undo</code> and watch it recover. Time yourself.</li>
+          <li><b>Break 2 — label mismatch:</b> change the Service selector to <code>app: notes-apii</code>, apply, and curl through the port-forward. It hangs. Run <code>kubectl get endpoints notes-api</code> and see the empty list — the fastest diagnosis in Kubernetes. Fix it.</li>
+          <li><b>Break 3 — wrong targetPort:</b> point <code>targetPort</code> at 8080 while the container listens on 3000. Same hang, different cause. Fix it.</li>
+          <li><b>Break 4 — crash loop:</b> remove a required environment variable from the ConfigMap and <code>rollout restart</code>. Find the reason with <code>kubectl logs &lt;pod&gt; --previous</code>.</li>
+          <li><b>Break 5 — OOM:</b> set <code>limits.memory: 16Mi</code> and watch the pod get OOMKilled with exit code 137.</li>
+          <li><b>Stretch:</b> install ingress-nginx with Helm, add an Ingress for <code>notes.localtest.me</code>, and reach your app through it. Then add an HPA and generate load with a busy loop.</li>
+        </ol>
+        <p style="margin-top:.8rem"><b>Breaks 2 and 3 are the point of this lab.</b> They produce identical symptoms from different causes, and having seen both you will never again stare at healthy pods behind a dead service.</p>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">A pod is <code>Running</code> and shows <code>0/1</code> ready, so no traffic reaches it. Which probe is failing, and what happens next?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>The readiness probe — the pod stays running but is removed from the Service's endpoints</span></button>
+          <button class="opt" type="button"><span>The liveness probe — the container will be restarted immediately</span></button>
+          <button class="opt" type="button"><span>The startup probe — the pod will be rescheduled to another node</span></button>
+          <button class="opt" type="button"><span>None; <code>0/1</code> is normal for a healthy pod</span></button>
+        </div>
+        <p class="quiz__why">Readiness answers "should I get traffic?" and its failure only withdraws the pod from load balancing. Liveness failure restarts the container. Check the probe's path and port first — pointing readiness at a path your app does not serve is the most common cause, and the pod will sit at 0/1 forever without a single error in the app log.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Your Deployment's pods are all Running and healthy, but requests to the Service time out. What do you check first?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span><code>kubectl get endpoints &lt;service&gt;</code> — an empty list means the selector or targetPort does not match the pods</span></button>
+          <button class="opt" type="button"><span>Restart every node in the cluster</span></button>
+          <button class="opt" type="button"><span>Increase the replica count</span></button>
+          <button class="opt" type="button"><span>Reinstall the ingress controller</span></button>
+        </div>
+        <p class="quiz__why">A Service is just a label selector plus a port mapping. If its endpoint list is empty it is pointing at nothing, so the fault is a label mismatch; if endpoints exist but requests still fail, suspect <code>targetPort</code> versus the port the container actually listens on. Both were labs in this chapter for exactly this reason.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">A container is repeatedly killed with exit code 137. What does that mean and what is the fix?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>It exceeded its memory limit and was OOMKilled — raise the limit or fix the memory use</span></button>
+          <button class="opt" type="button"><span>The image is corrupt — rebuild it</span></button>
+          <button class="opt" type="button"><span>The readiness probe timed out — increase its period</span></button>
+          <button class="opt" type="button"><span>The node ran out of disk — add a volume</span></button>
+        </div>
+        <p class="quiz__why">137 = 128 + 9, meaning SIGKILL, and in Kubernetes that is almost always the memory limit being enforced. Confirm it in <code>kubectl describe pod</code> (Last State: Terminated, Reason: OOMKilled). Then decide honestly whether the limit was too tight or the application is leaking — raising the limit on a real leak just delays the same page.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="07">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="06-docker.html"><small>previous</small>← 06 · Containers and Docker</a>
+        <a href="08-iac.html"><small>next chapter</small>08 · Infrastructure as code →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 07 of 12</span>
+      <span><a href="../games.html#yaml">play: yaml doctor</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

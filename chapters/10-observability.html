@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>10 · Observability, alerting and on-call — DevOps Diary</title>
+<meta name="description" content="Logs, metrics and traces explained simply: Prometheus and Grafana, PromQL basics, dashboards that help, alerts worth waking up for, SLIs and SLOs, error budgets, incident response and blameless postmortems.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="11-devsecops.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 10</p>
+      <p class="eyebrow"><b>chapter 10</b> <span>·</span> <span>~60 min</span> <span>·</span> <span>prometheus lab</span></p>
+      <h1>Observability, alerting and on-call</h1>
+      <p class="lede">Everything before this chapter puts software into production. This chapter is how you know whether it is actually working — and how you find out from a graph rather than from a customer on social media.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#why">Monitoring vs observability</a></li>
+        <li><a href="#signals">The three signals</a></li>
+        <li><a href="#logs">Logs that are searchable</a></li>
+        <li><a href="#metrics">Metrics and metric types</a></li>
+        <li><a href="#promql">Prometheus and PromQL</a></li>
+        <li><a href="#dashboards">Dashboards people use</a></li>
+        <li><a href="#traces">Traces</a></li>
+        <li><a href="#alerts">Alerts worth waking up for</a></li>
+        <li><a href="#slo">SLIs, SLOs and error budgets</a></li>
+        <li><a href="#oncall">Running an incident</a></li>
+        <li><a href="#postmortem">Blameless postmortems</a></li>
+        <li><a href="#lab">Lab: watch your own app</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="why"><span class="h2num">TOPIC 01</span>Monitoring vs observability</h2>
+      <p><b>Monitoring</b> is watching things you already knew to watch: is CPU high, is the disk full, is the process up. It answers questions you thought of in advance.</p>
+      <p><b>Observability</b> is being able to answer questions you did <em>not</em> think of in advance — "why are only Android users in Pune seeing checkout failures since 14:20?" — from the data your system already emits. Monitoring is the dashboard; observability is the ability to investigate.</p>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A car's dashboard versus a mechanic's diagnostic port. The dashboard has the gauges someone decided you would need — speed, fuel, temperature. The diagnostic port lets you ask a question nobody anticipated: which sensor reported what, in which order, in the ninety seconds before the warning light. You want the gauges for the daily drive and the port for the day it stalls.</p>
+      </div>
+      <p>The practical distinction: monitoring tells you <em>something is wrong</em>; observability tells you <em>what</em>. You need both, and the second one is mostly a consequence of instrumenting your code well.</p>
+
+      <h2 id="signals"><span class="h2num">TOPIC 02</span>The three signals</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Signal</th><th>What it is</th><th>Best at</th><th>Cost</th></tr></thead>
+          <tbody>
+            <tr><td><b>Metrics</b></td><td>Numbers over time, aggregated</td><td>"How many, how fast, how often" — alerts and trends</td><td>Cheap; keep months</td></tr>
+            <tr><td><b>Logs</b></td><td>Individual events with detail</td><td>"What exactly happened to this one request"</td><td>Expensive; keep days to weeks</td></tr>
+            <tr><td><b>Traces</b></td><td>One request's path across services, with timings</td><td>"Which of our nine services is the slow one"</td><td>Moderate; usually sampled</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The usual investigation runs left to right: a metric alerts you (error rate up), a trace localises it (the payments call is taking 8 seconds), and a log explains it (connection pool exhausted, here's the stack trace). Teams that only have logs end up grepping for trends that a metric would have shown at a glance; teams that only have metrics know something is wrong and nothing else.</p>
+
+      <h2 id="logs"><span class="h2num">TOPIC 03</span>Logs that are searchable</h2>
+      <p>The single highest-value change you can make to logging: emit <b>structured</b> logs — one JSON object per line — instead of prose.</p>
+      <div class="term">
+        <div class="term__bar">the same event, two ways</div>
+<pre><i># ✗ unsearchable: you can grep it, and that is all</i>
+2026-07-30 14:22:07 ERROR Payment failed for user 4821 after 3 retries
+
+<i># ✓ structured: every field is now a filter and a chart</i>
+{"ts":"2026-07-30T14:22:07Z","level":"error","msg":"payment failed",
+ "service":"checkout","version":"b72d10","trace_id":"a1f9c2e4",
+ "user_id":4821,"order_id":"ord_7781","attempt":3,
+ "provider":"razorpay","duration_ms":8140,"error":"upstream_timeout"}</pre>
+      </div>
+      <p>Now you can ask: how many <code>upstream_timeout</code> errors per minute, grouped by provider, only on version b72d10? That question is unanswerable with the first format and trivial with the second.</p>
+      <ul>
+        <li><b>Log levels, used honestly.</b> ERROR = something needs a human. WARN = suspicious but handled. INFO = notable state changes. DEBUG = off in production unless you are hunting something.</li>
+        <li><b>A correlation ID on every line.</b> Generate a <code>trace_id</code> per incoming request and pass it to every downstream call. Without it, reconstructing one user's journey across services is guesswork.</li>
+        <li><b>Never log secrets or personal data.</b> Tokens, passwords, card numbers, full addresses. Logs get shipped, indexed, and read by more people than you expect.</li>
+        <li><b>Write to stdout</b> and let the platform collect it (chapter 06). Log files inside containers vanish with the container.</li>
+        <li><b>Sample the noisy ones.</b> A million identical INFO lines per hour costs real money and hides the one line that mattered.</li>
+      </ul>
+      <p>Typical stacks: Loki + Grafana (cheap, label-based), the ELK/OpenSearch family (powerful full-text search), or a managed service. The pattern is always the same: agent on the node ships stdout to a store, and you query it by labels plus text.</p>
+
+      <h2 id="metrics"><span class="h2num">TOPIC 04</span>Metrics and metric types</h2>
+      <p>A metric is a name, a set of labels, and a number sampled over time: <code>http_requests_total{service="api",status="500"}</code>. Four types cover everything:</p>
+      <dl>
+        <dt>Counter</dt><dd>Only goes up (requests, errors, bytes). You almost always graph its <em>rate</em>, not its value.</dd>
+        <dt>Gauge</dt><dd>Goes up and down (queue depth, memory in use, active connections, temperature).</dd>
+        <dt>Histogram</dt><dd>Counts observations into buckets, so you can compute percentiles later. This is how you get p95 latency.</dd>
+        <dt>Summary</dt><dd>Pre-computed quantiles from the client. Cheaper, but cannot be aggregated across instances — which is usually the deal-breaker.</dd>
+      </dl>
+      <div class="note">
+        <span class="note__k">averages lie; percentiles do not</span>
+        <p>If 95 requests take 50 ms and 5 take 8 seconds, the average is 447 ms — a number no user experienced. The p95 is what your unhappiest reasonable user feels, and the p99 is what your loudest one does. Alert on percentiles. An average latency graph has hidden more outages than it has revealed.</p>
+      </div>
+      <p>The <b>four golden signals</b> to instrument for any request-serving service: <b>latency</b> (how long), <b>traffic</b> (how much), <b>errors</b> (how often it fails), <b>saturation</b> (how full the resource is). If you only ever build one dashboard, build that one.</p>
+
+      <h2 id="promql"><span class="h2num">TOPIC 05</span>Prometheus and PromQL</h2>
+      <p>Prometheus <b>scrapes</b> a <code>/metrics</code> endpoint on each target every 15 seconds and stores the numbers. Pull, not push — which means Prometheus also knows when a target stops answering.</p>
+      <div class="term">
+        <div class="term__bar">what /metrics looks like</div>
+<pre># HELP http_requests_total Total HTTP requests
+# TYPE http_requests_total counter
+http_requests_total{method="GET",route="/checkout",status="200"} 148021
+http_requests_total{method="GET",route="/checkout",status="500"} 137
+
+# TYPE http_request_duration_seconds histogram
+http_request_duration_seconds_bucket{route="/checkout",le="0.1"} 141002
+http_request_duration_seconds_bucket{route="/checkout",le="0.5"} 147800
+http_request_duration_seconds_bucket{route="/checkout",le="+Inf"} 148158</pre>
+      </div>
+      <div class="term">
+        <div class="term__bar">prometheus.yml</div>
+<pre>global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: notes-api
+    static_configs:
+      - targets: ['api:3000']       <i># or kubernetes_sd_configs in a cluster</i>
+
+rule_files:
+  - alert.rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']</pre>
+      </div>
+      <div class="term">
+        <div class="term__bar">PromQL — the six queries you will actually write</div>
+<pre><i># requests per second, per route (rate over 5 minutes)</i>
+sum(rate(http_requests_total[5m])) by (route)
+
+<i># error ratio as a percentage — the number that belongs in an alert</i>
+100 * sum(rate(http_requests_total{status=~"5.."}[5m]))
+    / sum(rate(http_requests_total[5m]))
+
+<i># p95 latency from a histogram</i>
+histogram_quantile(0.95,
+  sum(rate(http_request_duration_seconds_bucket[5m])) by (le, route))
+
+<i># memory used vs its limit, per pod (saturation)</i>
+container_memory_working_set_bytes / container_spec_memory_limit_bytes
+
+<i># is anything down? (up is 1 or 0)</i>
+min(up{job="notes-api"})
+
+<i># restarts in the last hour — a leading indicator of trouble</i>
+increase(kube_pod_container_status_restarts_total[1h]) &gt; 0</pre>
+      </div>
+      <p>Two rules that fix most beginner PromQL: always wrap a counter in <code>rate()</code> (the raw value is meaningless), and make the range at least four scrape intervals (<code>[5m]</code> with 15-second scrapes) so a single missed scrape does not produce a hole in the graph.</p>
+
+      <h2 id="dashboards"><span class="h2num">TOPIC 06</span>Dashboards people actually use</h2>
+      <p>Grafana draws the graphs. The hard part is restraint. A dashboard with forty panels is a screensaver; a dashboard someone opens at 3 a.m. has one job — <em>is it broken, and where?</em></p>
+      <ul>
+        <li><b>Top row: the four golden signals</b> for the service, at a glance. Request rate, error rate, p95 latency, saturation.</li>
+        <li><b>Second row: dependencies.</b> Database, cache, queue depth, upstream APIs — because the fault is often not in your code.</li>
+        <li><b>Mark deploys on the time axis.</b> The most common cause of a new problem is the most recent change, and seeing the two lined up saves ten minutes of arguing.</li>
+        <li><b>One dashboard per service, plus one overview.</b> Not one giant dashboard for everything.</li>
+        <li><b>Label your axes and units.</b> A panel titled "latency" with no unit is a trap for the next person.</li>
+      </ul>
+
+      <h2 id="traces"><span class="h2num">TOPIC 07</span>Traces</h2>
+      <p>In a system with several services, "checkout is slow" needs a follow-up question: which part? A <b>trace</b> follows one request end to end, recording each hop as a <b>span</b> with a start, a duration and a parent.</p>
+      <div class="term">
+        <div class="term__bar">one slow request, made obvious</div>
+<pre>trace a1f9c2e4  ·  POST /checkout  ·  total 8.31s
+├─ api: validate cart                      12ms
+├─ api: db SELECT cart items               31ms
+├─ payments: POST /charge               8,140ms  ◀── there it is
+│   └─ razorpay: HTTP POST              8,102ms      (no timeout set)
+└─ api: db INSERT order                    24ms</pre>
+      </div>
+      <p>Use <b>OpenTelemetry</b> — the vendor-neutral standard for emitting traces, metrics and logs — with a backend like Jaeger, Tempo or a managed service. Two details matter in practice: <b>context propagation</b> (the trace ID must be passed in headers to every downstream call, or the trace breaks in half) and <b>sampling</b> (keep a small percentage of normal traces, and ideally all the slow or failed ones).</p>
+
+      <h2 id="alerts"><span class="h2num">TOPIC 08</span>Alerts worth waking up for</h2>
+      <p>Bad alerting is worse than none: it trains people to ignore their phone. The test for any alert is a single question — <b>if this fires at 3 a.m., is there something a human must do right now?</b> If not, it is a dashboard panel or a ticket, not a page.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Don't page on</th><th>Page on</th></tr></thead>
+          <tbody>
+            <tr><td>CPU above 80%</td><td>Error rate above 2% for 5 minutes</td></tr>
+            <tr><td>A pod restarted once</td><td>Checkout success rate below 98%</td></tr>
+            <tr><td>Disk 61% full</td><td>Disk will be full within 4 hours (predicted)</td></tr>
+            <tr><td>A single slow request</td><td>p95 latency above 1s for 10 minutes</td></tr>
+            <tr><td>A cron job took longer than usual</td><td>The nightly job has not succeeded in 26 hours</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The pattern: <b>alert on symptoms users feel, not on causes you happen to be able to measure.</b> High CPU with happy users is not an incident. Errors with low CPU very much is.</p>
+      <div class="term">
+        <div class="term__bar">alert.rules.yml — a good alert has four parts</div>
+<pre>groups:
+  - name: notes-api
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          100 * sum(rate(http_requests_total{job="notes-api",status=~"5.."}[5m]))
+              / sum(rate(http_requests_total{job="notes-api"}[5m])) &gt; 2
+        for: 5m                        <i># 1. duration: no flapping</i>
+        labels:
+          severity: page               <i># 2. routing: page vs ticket</i>
+        annotations:
+          summary: "5xx rate {{ $value | printf \"%.1f\" }}% on notes-api"
+          impact: "Users see failed requests on checkout."   <i># 3. why it matters</i>
+          runbook: "https://wiki/runbooks/notes-api-5xx"     <i># 4. what to do</i></pre>
+      </div>
+      <p>The <code>for:</code> clause and the runbook link are what separate a professional alert from a nuisance. A page at 3 a.m. with a link to the exact commands to run is a completely different experience from a page that says <code>KubePodCrashLooping</code> and nothing else.</p>
+
+      <h2 id="slo"><span class="h2num">TOPIC 09</span>SLIs, SLOs and error budgets</h2>
+      <dl>
+        <dt>SLI — Service Level Indicator</dt><dd>The measurement. "Percentage of checkout requests that return 2xx in under 500 ms."</dd>
+        <dt>SLO — Service Level Objective</dt><dd>Your internal target for that measurement. "99.9% over 30 days."</dd>
+        <dt>SLA — Service Level Agreement</dt><dd>A contract with customers, with financial penalties. Always looser than your SLO.</dd>
+      </dl>
+      <p>The <b>error budget</b> is the arithmetic that makes this operationally useful. A 99.9% SLO over 30 days allows 0.1% failure — about <b>43 minutes</b> a month.</p>
+      <div class="term">
+        <div class="term__bar">what the budget buys you</div>
+<pre>  99%     ≈ 7h 12m unhealthy per month
+  99.9%   ≈ 43m           ← a sensible target for most services
+  99.99%  ≈ 4m 19s        ← expensive: needs multi-region, heavy automation
+  99.999% ≈ 26s           ← very few systems genuinely need this
+
+  budget remaining ──▶ ship features, take risks, deploy on Friday
+  budget spent     ──▶ freeze risky changes, spend the sprint on reliability</pre>
+      </div>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A monthly data pack. Plenty left mid-month? Stream freely. Nearly out? Be careful until it resets. The point is not to hit zero downtime — that costs infinitely and slows you to a halt — but to have an agreed, numerical answer to "can we take this risk this week?" that does not depend on who argues loudest.</p>
+      </div>
+      <p>Pick one or two SLOs per service, on things users actually feel (availability and latency of the key journey), and review them monthly. Three well-chosen SLOs beat thirty metrics with opinions attached.</p>
+
+      <h2 id="oncall"><span class="h2num">TOPIC 10</span>Running an incident</h2>
+      <p>Under stress, people either freeze or all dive at the same theory. Roles and a routine fix both.</p>
+      <ul>
+        <li><b>Incident commander.</b> Coordinates, decides, communicates. Does <em>not</em> debug — the moment the commander is head-down in logs, nobody is running the incident.</li>
+        <li><b>Operations / responders.</b> The people actually investigating and applying fixes.</li>
+        <li><b>Scribe.</b> Timestamps every action and finding in the channel. This is the postmortem, written as it happens, and it takes one person almost no effort.</li>
+        <li><b>Comms.</b> Updates the status page and stakeholders on a fixed cadence, so nobody has to interrupt the responders to ask.</li>
+      </ul>
+      <div class="term">
+        <div class="term__bar">the routine that shortens every outage</div>
+<pre>1. ACKNOWLEDGE   take the page so nobody else is woken
+2. ASSESS        what is the user impact, and how big? (dashboard, not code)
+3. DECLARE       open a channel, name a commander, say what you know
+4. MITIGATE      stop the bleeding — roll back, disable a flag, shed load
+                 <i>mitigation before diagnosis. always.</i>
+5. VERIFY        prove recovery with a real request and the graphs — every region
+6. DIAGNOSE      now, with users safe, find out why
+7. DOCUMENT      timeline, impact, cause, action items — within 48 hours</pre>
+      </div>
+      <div class="note">
+        <span class="note__k">the habit worth drilling</span>
+        <p>Step 4 before step 6. The instinct to understand first is strong and expensive — every minute spent reading code is a minute of failing user requests. The <a href="../games.html#incident">Incident Room</a> game in the arcade is built entirely around this ordering; play it before you are ever on call.</p>
+      </div>
+
+      <h2 id="postmortem"><span class="h2num">TOPIC 11</span>Blameless postmortems</h2>
+      <p><b>Blameless</b> does not mean nobody is accountable. It means the investigation targets the conditions that allowed a mistake to become an outage, not the person whose keystroke was last. The reason is practical rather than sentimental: in a blaming culture people hide detail, and hidden detail is exactly what you need to prevent a repeat.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Blaming</th><th>Blameless</th></tr></thead>
+          <tbody>
+            <tr><td>"Ravi deployed without testing."</td><td>"A deploy could reach production with no smoke test. Why was that possible, and what now makes it impossible?"</td></tr>
+            <tr><td>"Someone deleted the wrong table."</td><td>"A single command could drop a production table with no confirmation and no recent backup verification."</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>A good postmortem is short and contains: a timeline with timestamps, the user impact in numbers (how many users, how long, what failed), the contributing factors, what made detection or recovery slow, and <b>action items with an owner and a date</b>. Action items without an owner are decoration — and a postmortem whose actions are never done teaches the team that writing them is theatre.</p>
+      <p>Two metrics to watch over time: <b>MTTD</b> (mean time to detect) and <b>MTTR</b> (mean time to restore). Improving detection is usually about alerting on the right symptom; improving restoration is usually about practised rollbacks. Both are learnable skills, and both are what "time to restore service" from chapter 01 was measuring all along.</p>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>Monitoring answers questions you prepared; observability lets you ask new ones.</li>
+          <li>Metrics for trends and alerts, logs for detail, traces for "which service is slow".</li>
+          <li>Structured JSON logs with a trace ID. Never log secrets. Write to stdout.</li>
+          <li>Wrap counters in <code>rate()</code>. Alert on percentiles, never averages.</li>
+          <li>Four golden signals: latency, traffic, errors, saturation.</li>
+          <li>Page only on user-visible symptoms, with a duration and a runbook link.</li>
+          <li>99.9% = 43 minutes a month. The error budget decides how much risk you can take.</li>
+          <li>In an incident: acknowledge, assess, declare, <b>mitigate</b>, verify, then diagnose.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>Watch your own app</h2>
+      <div class="lab">
+        <span class="lab__k">60 minutes · Docker Compose is enough</span>
+        <h4>Instrument, graph, alert, then cause the alert on purpose</h4>
+        <ol>
+          <li>Add a <code>/metrics</code> endpoint to your chapter-06 app using the Prometheus client for your language. Expose a counter for requests (labelled by route and status) and a histogram for duration.</li>
+          <li>Add Prometheus and Grafana to your <code>compose.yaml</code> with the scrape config from topic 05. Bring it up and confirm your target is <b>UP</b> in the Prometheus UI (<code>localhost:9090/targets</code>).</li>
+          <li>In the Prometheus expression browser, run the six PromQL queries from topic 05 against your own data. Generate traffic with a loop: <code>while true; do curl -s localhost:3000/ &gt; /dev/null; done</code>.</li>
+          <li>Build one Grafana dashboard with exactly four panels: request rate, error rate %, p95 latency, memory. Nothing else — practise restraint.</li>
+          <li><b>Make errors on purpose:</b> add a route that returns 500 for one in five requests. Hit it in a loop and watch your error-rate panel climb. Confirm the percentage matches what you expect — this is how you learn to trust a graph.</li>
+          <li>Add the <code>HighErrorRate</code> rule from topic 08 with <code>for: 1m</code> (shorter, so the lab is not tedious). Watch it move through Inactive → Pending → Firing in the Prometheus Alerts tab. Notice that <code>for:</code> is what prevents a single blip from paging anyone.</li>
+          <li><b>Structured logging:</b> switch your app's logs to one JSON object per line with a <code>trace_id</code>. Add Loki to Compose and query <code>{container="api"} | json | level="error"</code> in Grafana.</li>
+          <li><b>Latency, not just errors:</b> add an endpoint that sleeps for a random 0–3 seconds. Watch your p95 panel rise while the <em>average</em> barely moves. This is the percentile lesson, made visible.</li>
+          <li><b>Write an SLO:</b> pick one journey, define the SLI precisely in one sentence, choose a target, and compute the monthly error budget in minutes. Write it in your README.</li>
+          <li><b>Stretch:</b> play <a href="../games.html#incident">Incident Room</a> and try to close it in under 12 minutes. Then write a one-page postmortem for the outage in the game, with three action items that each have an owner.</li>
+        </ol>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Average response time looks fine at 180 ms, but users complain the site is slow. What are you probably missing?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>The tail — p95/p99 latency, where a minority of requests may be taking many seconds</span></button>
+          <button class="opt" type="button"><span>The metric is simply wrong and should be discarded</span></button>
+          <button class="opt" type="button"><span>Nothing; if the average is fine, users are mistaken</span></button>
+          <button class="opt" type="button"><span>CPU utilisation, which always explains latency</span></button>
+        </div>
+        <p class="quiz__why">An average hides distribution. Ninety-five fast requests plus five eight-second ones average out to something reassuring while a real slice of users has a terrible time — and those users are often the ones with the largest carts or the most data. Graph and alert on p95 and p99, from a histogram.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Which alert is best designed?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>"Checkout 5xx rate &gt; 2% for 5 minutes", severity page, with a runbook link</span></button>
+          <button class="opt" type="button"><span>"CPU &gt; 80%", paging immediately</span></button>
+          <button class="opt" type="button"><span>"A pod restarted", paging immediately</span></button>
+          <button class="opt" type="button"><span>"Disk 61% full", paging immediately</span></button>
+        </div>
+        <p class="quiz__why">It has all four properties of a good alert: it measures a symptom users feel, it has a duration so a blip does not page anyone, it is labelled for routing, and it links to what to do. High CPU with happy users is not an incident; one pod restart is what Kubernetes is for; 61% disk is a ticket at most.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">You are paged at 3 a.m. Errors began four minutes after a deploy. What is the correct first substantive action?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Roll back the deploy to stop the impact, then investigate the cause</span></button>
+          <button class="opt" type="button"><span>Read the diff of the deploy carefully before touching anything</span></button>
+          <button class="opt" type="button"><span>Scale the deployment up to absorb the errors</span></button>
+          <button class="opt" type="button"><span>Wait 30 minutes to see whether it clears on its own</span></button>
+        </div>
+        <p class="quiz__why">Mitigate before you diagnose. The recent change is the prime suspect, and rolling back is fast, reversible and stops user pain immediately — after which you can read the diff calmly. Scaling only multiplies a bug that is not caused by saturation, and waiting simply spends more error budget.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="10">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="09-release.html"><small>previous</small>← 09 · Releasing safely</a>
+        <a href="11-devsecops.html"><small>next chapter</small>11 · DevSecOps →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 10 of 12</span>
+      <span><a href="../games.html#incident">play: incident room</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

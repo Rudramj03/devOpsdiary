@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>02 · Linux and the shell you live in — DevOps Diary</title>
+<meta name="description" content="Practical Linux for DevOps: the filesystem, permissions, pipes, processes, systemd services, logs, SSH keys, and enough bash scripting to automate your own boring work.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="03-networking.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 02</p>
+      <p class="eyebrow"><b>chapter 02</b> <span>·</span> <span>~45 min</span> <span>·</span> <span>terminal lab</span></p>
+      <h1>Linux and the shell you live in</h1>
+      <p class="lede">Almost every server you will ever be responsible for runs Linux, and almost every DevOps tool is a command-line program. This chapter is the one that turns the terminal from a scary black window into the fastest room in your house.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#setup">Getting a Linux to play with</a></li>
+        <li><a href="#shell">What a shell actually is</a></li>
+        <li><a href="#fs">The filesystem tour</a></li>
+        <li><a href="#perms">Permissions and sudo</a></li>
+        <li><a href="#pipes">Pipes: the superpower</a></li>
+        <li><a href="#processes">Processes and signals</a></li>
+        <li><a href="#packages">Packages and versions</a></li>
+        <li><a href="#systemd">systemd: services that stay up</a></li>
+        <li><a href="#logs">Logs and disk detective work</a></li>
+        <li><a href="#ssh">SSH and keys</a></li>
+        <li><a href="#bash">Bash scripting that survives contact</a></li>
+        <li><a href="#cron">Scheduling with cron and timers</a></li>
+        <li><a href="#lab">Lab: your first real automation</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="setup"><span class="h2num">TOPIC 01</span>Getting a Linux to play with</h2>
+      <p>You need a Linux you are allowed to break. Pick whichever is easiest for you — none of them cost money:</p>
+      <ul>
+        <li><b>Windows:</b> install WSL2 — open PowerShell and run <code>wsl --install -d Ubuntu</code>. You get a real Ubuntu terminal inside Windows.</li>
+        <li><b>macOS:</b> the built-in terminal is Unix and 90% of this chapter works as-is. For the rest, run Ubuntu in Docker: <code>docker run -it --rm ubuntu bash</code>.</li>
+        <li><b>Any machine:</b> a virtual machine in VirtualBox, or a container as above. A cloud VM works too, but you do not need one yet.</li>
+      </ul>
+      <div class="note">
+        <span class="note__k">habit to build now</span>
+        <p>Type the commands. Do not copy-paste them. Muscle memory for <code>ls</code>, <code>cd</code>, <code>grep</code> and <code>tail</code> is the difference between debugging an outage in three minutes and thirty. Every command below is safe on a throwaway machine.</p>
+      </div>
+
+      <h2 id="shell"><span class="h2num">TOPIC 02</span>What a shell actually is</h2>
+      <p>A <b>shell</b> is a program that reads what you type, finds a matching program, runs it, and shows you the output. <code>bash</code> and <code>zsh</code> are shells. The window they run inside is a <b>terminal</b>. Anything you type is either a program on disk or a builtin the shell handles itself.</p>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>The shell is the counter clerk at a government office. You slide a written request across the counter; the clerk finds the right department, hands over your papers, and slides the reply back. <code>PATH</code> is the clerk's list of which departments exist and in which corridor. "Command not found" means the clerk searched every corridor on the list and found no such department.</p>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">terminal · orientation</div>
+<pre><b>whoami</b>          <i># which user am I?</i>
+<b>hostname</b>        <i># which machine am I on? (ask before you break things)</i>
+<b>pwd</b>             <i># print working directory — where am I standing?</i>
+<b>ls -la</b>          <i># what is here, hidden files included</i>
+<b>cd /var/log</b>     <i># move; `cd -` jumps back to where you were</i>
+<b>which python3</b>   <i># which file on PATH actually runs?</i>
+<b>echo $PATH</b>      <i># the corridors the clerk searches, in order</i>
+<b>man tail</b>        <i># the manual. `q` to quit. `/word` to search inside it.</i>
+<b>tail --help</b>     <i># faster than man when you just want the flags</i>
+<b>history | tail -20</b> <i># what did I just do? (invaluable during incidents)</i></pre>
+      </div>
+
+      <p>Four keyboard habits that will save you hours:</p>
+      <ul>
+        <li><kbd>Tab</kbd> completes paths and commands. Press it constantly — it also proves a path exists before you commit to typing it.</li>
+        <li><kbd>Ctrl</kbd>+<kbd>R</kbd> searches your command history. Type a fragment, keep pressing to cycle.</li>
+        <li><kbd>Ctrl</kbd>+<kbd>C</kbd> stops the running program. <kbd>Ctrl</kbd>+<kbd>D</kbd> means "no more input" and exits the shell.</li>
+        <li><kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>E</kbd> jump to the start and end of the line.</li>
+      </ul>
+
+      <h2 id="fs"><span class="h2num">TOPIC 03</span>The filesystem tour</h2>
+      <p>Linux has one tree starting at <code>/</code>. There are no drive letters; extra disks are <em>mounted</em> into the tree as folders. You only need to know a handful of destinations:</p>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Path</th><th>What lives there</th><th>Why you'll go there</th></tr></thead>
+          <tbody>
+            <tr><td><code>/etc</code></td><td>Configuration files, all plain text</td><td>nginx configs, ssh config, systemd units</td></tr>
+            <tr><td><code>/var/log</code></td><td>Logs</td><td>First stop in almost every outage</td></tr>
+            <tr><td><code>/var/lib</code></td><td>Data that programs own</td><td>Database files, docker's storage</td></tr>
+            <tr><td><code>/home/you</code></td><td>Your files, your dotfiles</td><td><code>~/.ssh</code>, <code>~/.bashrc</code></td></tr>
+            <tr><td><code>/usr/bin</code>, <code>/usr/local/bin</code></td><td>Installed programs</td><td>Where your PATH points</td></tr>
+            <tr><td><code>/tmp</code></td><td>Scratch space, wiped on reboot</td><td>Safe place to make a mess</td></tr>
+            <tr><td><code>/proc</code>, <code>/sys</code></td><td>Live kernel information as fake files</td><td><code>cat /proc/meminfo</code> — the machine describing itself</td></tr>
+            <tr><td><code>/mnt</code>, <code>/media</code></td><td>Mounted disks</td><td>Extra volumes on cloud servers</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A hospital building. <code>/etc</code> is the policy binder at reception, <code>/var/log</code> is the patient notes trolley, <code>/var/lib</code> is the records room, <code>/usr/bin</code> is the equipment cupboard, and <code>/tmp</code> is the whiteboard that gets wiped every night. Knowing the building means you never search room by room.</p>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">terminal · files</div>
+<pre><b>cat /etc/os-release</b>      <i># which distro and version is this?</i>
+<b>less /etc/ssh/sshd_config</b> <i># page through a long file (q quits)</i>
+<b>head -20 access.log</b>      <i># first 20 lines</i>
+<b>tail -f access.log</b>       <i># follow live — the single most-used flag in ops</i>
+<b>cp app.conf app.conf.bak</b> <i># ALWAYS back up before editing a live config</i>
+<b>mv old.log archive/</b>
+<b>rm -i junk.txt</b>           <i># -i asks first. rm has no undo, ever.</i>
+<b>mkdir -p deploy/scripts</b>  <i># -p makes parents as needed</i>
+<b>find /etc -name "*.conf" -mtime -1</b>  <i># .conf files changed in last 24h</i>
+<b>du -sh /var/log/*</b>        <i># what is eating the disk?</i>
+<b>df -h</b>                    <i># how full is each filesystem?</i></pre>
+      </div>
+
+      <h2 id="perms"><span class="h2num">TOPIC 04</span>Permissions and sudo</h2>
+      <p>Every file has an owner, a group, and three sets of permissions: read (<code>r</code>=4), write (<code>w</code>=2), execute (<code>x</code>=1). <code>ls -l</code> shows them as ten characters:</p>
+
+      <div class="term">
+        <div class="term__bar">terminal · reading permissions</div>
+<pre><b>ls -l deploy.sh</b>
+<i>-rwxr-x---  1 deploy  ops   412 Jul 30 09:14 deploy.sh</i>
+<i> │└┬┘└┬┘└┬┘     └──┬─┘ └┬┘</i>
+<i> │ │  │  │        │    └── group: ops</i>
+<i> │ │  │  │        └─────── owner: deploy</i>
+<i> │ │  │  └──────────────── others: no access at all</i>
+<i> │ │  └─────────────────── group:  read + execute (5)</i>
+<i> │ └────────────────────── owner:  read + write + execute (7)</i>
+<i> └──────────────────────── type:   - file, d directory, l symlink</i>
+
+<i># so this file is mode 750</i>
+<b>chmod 750 deploy.sh</b>       <i># numeric form</i>
+<b>chmod +x deploy.sh</b>        <i># or just "make it runnable"</i>
+<b>chown deploy:ops deploy.sh</b> <i># change owner and group</i>
+<b>chmod 600 ~/.ssh/id_ed25519</b> <i># private keys: owner only, or ssh refuses</i></pre>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Three keys to a shared flat: yours (owner), your flatmates' (group), and the building's (everyone else). <code>755</code> means you can rearrange the furniture, flatmates and visitors may walk in and look. <code>777</code> means the front door is propped open with a brick — which is why "just chmod 777 it" is a red flag in a code review, not a fix.</p>
+      </div>
+
+      <p><b>sudo</b> runs one command as another user, normally root. Prefer <code>sudo &lt;command&gt;</code> over becoming root permanently: it keeps an audit trail in the logs and stops one careless <code>rm</code> from taking the machine with it. On a directory, <code>x</code> means "may enter", not "may execute" — a directory with <code>r</code> but no <code>x</code> lets you list names and open nothing.</p>
+
+      <h2 id="pipes"><span class="h2num">TOPIC 05</span>Pipes: the superpower</h2>
+      <p>The Unix idea: many small programs that each do one thing, joined together with <code>|</code>. The output of the left becomes the input of the right. Once this clicks, you can answer questions about a server that no dashboard was built to answer.</p>
+
+      <div class="term">
+        <div class="term__bar">terminal · pipes in anger</div>
+<pre><i># the top 10 IP addresses hitting your site</i>
+<b>awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -10</b>
+<i>   4821 203.0.113.44</i>
+<i>    912 198.51.100.7</i>
+
+<i># how many 500s today, and on which paths?</i>
+<b>grep ' 500 ' access.log | awk '{print $7}' | sort | uniq -c | sort -rn</b>
+
+<i># the 5 biggest files under /var, human readable</i>
+<b>du -ah /var 2&gt;/dev/null | sort -h | tail -5</b>
+
+<i># is anything listening on 8080?</i>
+<b>ss -ltnp | grep 8080</b>
+
+<i># count lines / find in many files</i>
+<b>wc -l *.log</b>
+<b>grep -rn "TODO" src/ | head</b>       <i># -n prints line numbers</i></pre>
+      </div>
+
+      <p>The pieces worth memorising: <code>grep</code> (filter lines), <code>awk '{print $N}'</code> (pull out column N), <code>sort</code> (order; <code>-n</code> numeric, <code>-h</code> human sizes, <code>-r</code> reverse), <code>uniq -c</code> (count duplicates — needs sorted input), <code>wc -l</code> (count lines), <code>cut -d: -f1</code> (split on a delimiter), <code>sed 's/old/new/g'</code> (find and replace), <code>xargs</code> (turn a list into arguments), <code>jq</code> (the same idea for JSON).</p>
+
+      <div class="note">
+        <span class="note__k">redirection, in one line each</span>
+        <p><code>&gt;</code> overwrite a file · <code>&gt;&gt;</code> append · <code>2&gt;</code> redirect errors only · <code>&amp;&gt;</code> both · <code>2&gt;/dev/null</code> throw errors away · <code>|</code> pipe to another program · <code>tee out.txt</code> print <em>and</em> save.</p>
+      </div>
+
+      <h2 id="processes"><span class="h2num">TOPIC 06</span>Processes and signals</h2>
+      <p>A running program is a <b>process</b> with a numeric ID (PID). Ops work is often just: find the process, see what it is doing, and ask it to stop politely.</p>
+
+      <div class="term">
+        <div class="term__bar">terminal · processes</div>
+<pre><b>ps aux | grep nginx</b>     <i># find processes by name</i>
+<b>top</b>                     <i># live view; press M to sort by memory, q to quit</i>
+<b>htop</b>                    <i># nicer, if installed</i>
+<b>pgrep -a node</b>           <i># PIDs of node processes, with their command line</i>
+
+<b>kill 4821</b>               <i># SIGTERM: "please finish and exit" — the default</i>
+<b>kill -9 4821</b>            <i># SIGKILL: "die now" — no cleanup, last resort</i>
+<b>pkill -f "python worker"</b> <i># kill by matching the full command line</i>
+
+<b>uptime</b>                  <i># load average: 1, 5, 15 minute windows</i>
+<b>free -h</b>                 <i># memory. "available" is the number that matters</i>
+<b>nproc</b>                   <i># how many CPUs (load 4.0 on 4 CPUs = fully busy)</i>
+
+<i># run something that outlives your ssh session</i>
+<b>nohup ./long-job.sh &gt; job.log 2&gt;&amp;1 &amp;</b></pre>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p><code>SIGTERM</code> is telling a shopkeeper "we're closing, please finish with this customer and lock up" — they save the till and switch off the lights. <code>SIGKILL</code> is cutting the power to the building. Both empty the shop; only one leaves the accounts in a usable state. This is exactly why applications need to handle SIGTERM properly — it is how Kubernetes and Docker ask them to stop during every single deploy.</p>
+      </div>
+
+      <h2 id="packages"><span class="h2num">TOPIC 07</span>Packages and versions</h2>
+      <p>Package managers install software and its dependencies. Debian/Ubuntu use <code>apt</code>; RHEL/Rocky/Amazon Linux use <code>dnf</code>/<code>yum</code>; Alpine (common in containers) uses <code>apk</code>.</p>
+
+      <div class="term">
+        <div class="term__bar">terminal · packages</div>
+<pre><b>sudo apt update</b>                 <i># refresh the catalogue (not an upgrade!)</i>
+<b>sudo apt install -y nginx jq curl</b>
+<b>apt list --installed | grep nginx</b>
+<b>sudo apt remove nginx</b>
+<b>nginx -v</b>                        <i># always confirm the version you got</i>
+
+<i># RHEL family / Alpine equivalents</i>
+<b>sudo dnf install -y nginx</b>
+<b>apk add --no-cache curl</b>         <i># --no-cache keeps images small (ch 06)</i></pre>
+      </div>
+
+      <div class="note">
+        <span class="note__k">the version trap</span>
+        <p>"Install the latest" is how environments drift apart. Your laptop gets Node 22, the server has Node 18, and a subtle behaviour difference eats your afternoon. Pin versions — <code>apt install nginx=1.24.*</code>, <code>node:20-alpine</code>, <code>terraform ~&gt; 1.9</code>. Chapter 06 solves this properly by shipping the whole environment together.</p>
+      </div>
+
+      <h2 id="systemd"><span class="h2num">TOPIC 08</span>systemd: services that stay up</h2>
+      <p><code>nohup ./app &amp;</code> dies on reboot and never restarts after a crash. <b>systemd</b> is the supervisor that starts services at boot, restarts them when they fall over, and collects their logs. Writing a unit file is a genuinely useful skill — and it makes the Kubernetes chapter feel familiar, because Kubernetes is this same idea across many machines.</p>
+
+      <div class="term">
+        <div class="term__bar">/etc/systemd/system/notes-api.service</div>
+<pre><i>[Unit]</i>
+Description=Notes API
+After=network.target
+
+<i>[Service]</i>
+User=deploy
+WorkingDirectory=/srv/notes-api
+ExecStart=/usr/bin/node server.js
+Restart=always              <i># bring it back if it dies</i>
+RestartSec=3
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/notes-api.env   <i># secrets live here, mode 600</i>
+
+<i>[Install]</i>
+WantedBy=multi-user.target  <i># start at boot</i></pre>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">terminal · managing services</div>
+<pre><b>sudo systemctl daemon-reload</b>          <i># after editing any unit file</i>
+<b>sudo systemctl enable --now notes-api</b> <i># start now + start at boot</i>
+<b>systemctl status notes-api</b>            <i># running? since when? last exit code?</i>
+<b>sudo systemctl restart notes-api</b>
+<b>journalctl -u notes-api -n 100 --no-pager</b>  <i># last 100 log lines</i>
+<b>journalctl -u notes-api -f</b>            <i># follow live</i>
+<b>journalctl -u notes-api --since "10 min ago" -p err</b>  <i># errors only</i></pre>
+      </div>
+
+      <h2 id="logs"><span class="h2num">TOPIC 09</span>Logs and disk detective work</h2>
+      <p>Two failures account for a large share of real-world "the site is down" pages, and both are found in this section.</p>
+
+      <h3>The disk is full</h3>
+      <div class="term">
+        <div class="term__bar">terminal · the classic 3 a.m. investigation</div>
+<pre><b>df -h</b>                       <i># /var at 100%? there's your outage</i>
+<b>du -sh /var/* | sort -h</b>     <i># which directory is the pig?</i>
+<b>du -sh /var/log/* | sort -h | tail</b>
+<b>journalctl --disk-usage</b>
+<b>sudo journalctl --vacuum-size=200M</b>   <i># trim systemd logs</i>
+<b>ls -l /proc/*/fd 2&gt;/dev/null | grep deleted | head</b>
+<i># ↑ a deleted-but-still-open file: space returns only when</i>
+<i>#   the holding process is restarted. Catches everyone once.</i></pre>
+      </div>
+
+      <h3>Something in the log knows why</h3>
+      <div class="term">
+        <div class="term__bar">terminal · narrowing down</div>
+<pre><b>sudo tail -f /var/log/nginx/error.log</b>
+<b>grep -c ' 502 ' /var/log/nginx/access.log</b>   <i># how bad, in numbers</i>
+<b>grep ' 502 ' access.log | tail -3</b>            <i># what do the bad ones look like</i>
+<b>journalctl --since "2025-07-30 03:00" --until "03:20"</b>  <i># the incident window</i>
+<b>dmesg -T | tail -20</b>   <i># kernel messages: OOM kills, disk errors</i></pre>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Logs are CCTV footage. Nobody watches it live; you scrub to the timestamp where the trouble started. That is why the two habits that matter are <em>knowing when it started</em> and <em>being able to narrow by time</em> — and why chapter 10 spends so long on making logs searchable instead of merely voluminous.</p>
+      </div>
+
+      <h2 id="ssh"><span class="h2num">TOPIC 10</span>SSH and keys</h2>
+      <p>SSH gives you an encrypted shell on a remote machine. Use keys, never passwords: a key pair is a private key that never leaves your laptop and a public key you can hand out freely.</p>
+
+      <div class="term">
+        <div class="term__bar">terminal · ssh</div>
+<pre><b>ssh-keygen -t ed25519 -C "you@laptop"</b>   <i># creates ~/.ssh/id_ed25519{,.pub}</i>
+<b>ssh-copy-id deploy@203.0.113.10</b>        <i># put the PUBLIC key on the server</i>
+<b>ssh deploy@203.0.113.10</b>
+<b>ssh -i ~/.ssh/work.pem ubuntu@10.0.1.5</b> <i># specific key</i>
+
+<b>scp report.tar.gz web-01:/tmp/</b>         <i># copy a file up</i>
+<b>rsync -avz --delete ./site/ web-01:/srv/site/</b>  <i># sync a folder (resumable)</i>
+
+<i># tunnel a private port to your laptop — priceless for dashboards</i>
+<b>ssh -L 9090:localhost:9090 web-01</b>      <i># then open localhost:9090</i></pre>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">~/.ssh/config — stop typing IP addresses</div>
+<pre>Host web-01
+    HostName 203.0.113.10
+    User deploy
+    IdentityFile ~/.ssh/id_ed25519
+
+Host *.internal
+    ProxyJump bastion       <i># reach private hosts through a bastion</i></pre>
+      </div>
+
+      <div class="note">
+        <span class="note__k">rules that are not optional</span>
+        <p>Private key permissions must be <code>600</code>. Never commit a key or a <code>.pem</code> to Git (chapter 11 explains what to do if you already did). Disable password login on real servers (<code>PasswordAuthentication no</code>). And if SSH is your only way to change a server, you are one chapter away from a better answer — that is what chapter 08 is for.</p>
+      </div>
+
+      <h2 id="bash"><span class="h2num">TOPIC 11</span>Bash scripting that survives contact</h2>
+      <p>A script is a file of commands with a shebang line. The first three lines below are the difference between a script that fails loudly and one that quietly corrupts something.</p>
+
+      <div class="term">
+        <div class="term__bar">backup.sh</div>
+<pre>#!/usr/bin/env bash
+set -euo pipefail          <i># e: exit on error · u: error on unset var</i>
+IFS=$'\n\t'                <i># pipefail: a failing pipe stage fails the line</i>
+
+<i># --- config, overridable from the environment ---</i>
+SRC="${1:-/srv/app}"                    <i># $1 or a default</i>
+DEST="${BACKUP_DIR:-/var/backups}"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+ARCHIVE="$DEST/app-$STAMP.tar.gz"
+
+log() { printf '[%s] %s\n' "$(date -Is)" "$*" &gt;&amp;2; }
+
+<i># --- checks before actions ---</i>
+[[ -d "$SRC" ]]  || { log "ERROR: $SRC does not exist"; exit 1; }
+mkdir -p "$DEST"
+
+log "archiving $SRC → $ARCHIVE"
+tar -czf "$ARCHIVE" -C "$(dirname "$SRC")" "$(basename "$SRC")"
+
+<i># keep the 7 most recent, delete the rest</i>
+ls -1t "$DEST"/app-*.tar.gz | tail -n +8 | xargs -r rm --
+
+log "done: $(du -h "$ARCHIVE" | cut -f1)"</pre>
+      </div>
+
+      <p>Points that matter more than the syntax:</p>
+      <ul>
+        <li><b>Always quote your variables:</b> <code>"$SRC"</code>. Unquoted, a path with a space becomes two arguments and your <code>rm</code> hits the wrong thing.</li>
+        <li><b><code>set -euo pipefail</code></b> makes failures stop the script. Without <code>-e</code>, a failed <code>tar</code> is followed cheerfully by the deletion step.</li>
+        <li><b>Log to stderr</b> (<code>&gt;&amp;2</code>) so the script's real output can still be piped.</li>
+        <li><b>Check inputs first, act second.</b> A five-line guard is cheaper than a restore.</li>
+        <li><b>Run <code>shellcheck yourscript.sh</code></b>. It catches the quoting bugs you cannot see yet, and it is the same class of tool as the linters you will wire into CI in chapter 05.</li>
+      </ul>
+
+      <div class="term">
+        <div class="term__bar">terminal · the control flow you need</div>
+<pre><i># if / test</i>
+if [[ -f /etc/nginx/nginx.conf ]]; then echo present; else echo missing; fi
+if curl -fsS localhost:3000/health &gt; /dev/null; then echo healthy; fi
+
+<i># loops</i>
+for host in web-01 web-02 web-03; do
+  ssh "$host" 'systemctl is-active nginx' || echo "$host DOWN"
+done
+
+<i># retry with backoff — the pattern every deploy script needs</i>
+for i in 1 2 3 4 5; do
+  curl -fsS localhost:3000/health &amp;&amp; break
+  echo "not ready, retry $i"; sleep $(( i * 2 ))
+done</pre>
+      </div>
+
+      <h2 id="cron"><span class="h2num">TOPIC 12</span>Scheduling with cron and timers</h2>
+      <div class="term">
+        <div class="term__bar">crontab -e</div>
+<pre><i># ┌─ minute (0-59)</i>
+<i># │ ┌─ hour (0-23)</i>
+<i># │ │ ┌─ day of month (1-31)</i>
+<i># │ │ │ ┌─ month (1-12)</i>
+<i># │ │ │ │ ┌─ day of week (0-6, Sunday = 0)</i>
+<i># * * * * *  command</i>
+
+0 2 * * *      /usr/local/bin/backup.sh &gt;&gt; /var/log/backup.log 2&gt;&amp;1
+*/5 * * * *    /usr/local/bin/health-check.sh
+0 9 * * 1      /usr/local/bin/weekly-report.sh   <i># Mondays 09:00</i></pre>
+      </div>
+      <p>Three things cron beginners get wrong, every time: cron runs with a <em>minimal</em> environment (use absolute paths, and set variables inside the script); output that is not redirected disappears or turns into unread mail; and the timezone is the server's, not yours. On modern systems, <code>systemd</code> timers do the same job with better logging (<code>journalctl -u backup.timer</code>) and can catch up on missed runs after a reboot.</p>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>One tree from <code>/</code>: config in <code>/etc</code>, logs in <code>/var/log</code>, data in <code>/var/lib</code>.</li>
+          <li>Permissions are owner/group/other × read/write/execute. <code>750</code> good, <code>777</code> a smell, <code>600</code> for private keys.</li>
+          <li><code>grep | awk | sort | uniq -c | sort -rn</code> answers most "what is happening?" questions.</li>
+          <li>SIGTERM asks nicely and SIGKILL does not — which is why your app must handle SIGTERM to deploy cleanly.</li>
+          <li>Long-running things belong in a systemd unit with <code>Restart=always</code>, not in <code>nohup</code>.</li>
+          <li>Every script starts with <code>set -euo pipefail</code> and quotes its variables.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>Your first real automation</h2>
+      <div class="lab">
+        <span class="lab__k">45 minutes · on a throwaway VM, WSL or container</span>
+        <h4>A health checker that runs itself, logs properly, and survives a reboot</h4>
+        <ol>
+          <li>Install nginx: <code>sudo apt update &amp;&amp; sudo apt install -y nginx</code>. Confirm with <code>curl -I localhost</code> — you want <code>HTTP/1.1 200 OK</code>.</li>
+          <li>Write <code>/usr/local/bin/health-check.sh</code>: it should curl <code>localhost</code>, and append a timestamped OK or FAIL line to <code>/var/log/health.log</code>. Start with <code>set -euo pipefail</code>.</li>
+          <li><code>chmod +x</code> it and run it twice. Check the log with <code>tail /var/log/health.log</code>.</li>
+          <li>Add a cron entry to run it every minute. Wait three minutes and confirm three lines appeared.</li>
+          <li><b>Break it on purpose:</b> <code>sudo systemctl stop nginx</code>. Your log should now record FAIL. This is the moment the script proves it works — a monitor that has never seen a failure is not a monitor.</li>
+          <li>Now find the failure from the other side: <code>systemctl status nginx</code>, then <code>journalctl -u nginx -n 20</code>. Read what "inactive (dead)" looks like so you recognise it later.</li>
+          <li>Start nginx again and make it survive reboots: <code>sudo systemctl enable --now nginx</code>.</li>
+          <li><b>Stretch:</b> make the script exit non-zero on failure, add a retry loop with backoff, and count the failures in the log with <code>grep -c FAIL /var/log/health.log</code>.</li>
+        </ol>
+        <p style="margin-top:.8rem"><b>What you just built</b> is the seed of everything in chapter 10: a probe, a record, and a way to tell healthy from broken without asking a human to look.</p>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q"><code>df -h</code> reports <code>/var</code> at 100%. You delete a 4 GB log file, but <code>df</code> still shows 100%. What is the most likely explanation?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>A running process still holds the deleted file open, so the space is not released until it restarts</span></button>
+          <button class="opt" type="button"><span><code>df</code> caches results for an hour</span></button>
+          <button class="opt" type="button"><span>The file went to a recycle bin</span></button>
+          <button class="opt" type="button"><span>You need to reboot before any deletion takes effect</span></button>
+        </div>
+        <p class="quiz__why">On Linux, unlinking a file only removes the name. The blocks are freed when the last open file descriptor closes, so a process still writing to it keeps the space. Find it with <code>ls -l /proc/*/fd | grep deleted</code> or <code>lsof | grep deleted</code>, then restart that service. Rebooting works too — it is just the most expensive version of the same fix.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Why should a deployment stop a service with SIGTERM rather than SIGKILL?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>SIGTERM lets the process finish in-flight requests and close connections cleanly; SIGKILL cannot be handled at all</span></button>
+          <button class="opt" type="button"><span>SIGKILL is slower</span></button>
+          <button class="opt" type="button"><span>SIGTERM restarts the process automatically</span></button>
+          <button class="opt" type="button"><span>There is no practical difference</span></button>
+        </div>
+        <p class="quiz__why">SIGTERM is a request the program can catch: stop accepting new work, finish what's in flight, flush buffers, exit. SIGKILL is executed by the kernel with no notification — half-written files, dropped requests, locks left behind. Docker and Kubernetes both send SIGTERM first and SIGKILL after a grace period, so an app that ignores SIGTERM drops user requests on every single deploy.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Which line correctly counts how many times each HTTP status appears in <code>access.log</code>, where status is field 9?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span><code>awk '{print $9}' access.log | sort | uniq -c | sort -rn</code></span></button>
+          <button class="opt" type="button"><span><code>awk '{print $9}' access.log | uniq -c</code></span></button>
+          <button class="opt" type="button"><span><code>grep $9 access.log | wc -l</code></span></button>
+          <button class="opt" type="button"><span><code>cat access.log | sort -rn | uniq</code></span></button>
+        </div>
+        <p class="quiz__why"><code>uniq</code> only collapses <em>adjacent</em> duplicate lines, so it must always be fed sorted input — that is the trap in the second option. The final <code>sort -rn</code> puts the most frequent status at the top, which is what you actually want at 3 a.m.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="02">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="01-foundations.html"><small>previous</small>← 01 · Foundations</a>
+        <a href="03-networking.html"><small>next chapter</small>03 · Networking without the textbook →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 02 of 12</span>
+      <span><a href="../games.html">practise these commands in the terminal trainer</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

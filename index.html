@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>DevOps Diary — learn DevOps in plain language, with labs and games</title>
+<meta name="description" content="A free 12-chapter field diary for learning DevOps: Linux, Git, CI/CD, Docker, Kubernetes, Terraform, observability and on-call. Every topic explained in easy language with real-life analogies, runnable examples, and games to practise.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="#chapters">Chapters</a>
+      <a href="#how">How it works</a>
+      <a href="games.html">Arcade</a>
+      <a href="cheatsheet.html">Cheat sheet</a>
+      <a href="#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="chapters/01-foundations.html">Start chapter 01</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ===================================================== hero -->
+  <section class="hero">
+    <div class="wrap hero__in">
+      <div class="hero__copy">
+        <p class="eyebrow"><b>field diary</b> <span>·</span> <span>12 chapters</span> <span>·</span> <span>free, no signup</span></p>
+        <h1>Learn DevOps by walking <mark>one pipeline</mark>, from <code>ls</code> to a canary release.</h1>
+        <p class="lede">Every topic gets three passes: a plain-English explanation, a real-life analogy you already understand, and a lab you can actually run on your own laptop. Then you play with it until it sticks.</p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="chapters/01-foundations.html">Start chapter 01 →</a>
+          <a class="btn btn--ghost" href="games.html">Play the arcade</a>
+        </div>
+        <p class="hero__fine">no accounts · no cloud bill · runs on Windows, macOS or Linux</p>
+      </div>
+
+      <!-- signature element: a working pipeline board that is also the syllabus -->
+      <div class="board" data-board aria-label="The learning pipeline: twelve stages, each one a chapter">
+        <div class="board__bar">
+          <b>learning-pipeline</b> <span>main@a91f3c</span>
+          <span class="board__live"><span class="dot" aria-hidden="true"></span> live</span>
+        </div>
+        <ol class="stages">
+          <li data-key="plan" data-state="idle"><a href="chapters/01-foundations.html"><span class="st-icon">·</span><span class="st-num">01</span><span class="st-name">culture &amp; plan</span><span class="st-time"></span></a></li>
+          <li data-key="shell" data-state="idle"><a href="chapters/02-linux.html"><span class="st-icon">·</span><span class="st-num">02</span><span class="st-name">linux &amp; shell</span><span class="st-time"></span></a></li>
+          <li data-key="net" data-state="idle"><a href="chapters/03-networking.html"><span class="st-icon">·</span><span class="st-num">03</span><span class="st-name">networking</span><span class="st-time"></span></a></li>
+          <li data-key="git" data-state="idle"><a href="chapters/04-git.html"><span class="st-icon">·</span><span class="st-num">04</span><span class="st-name">git &amp; review</span><span class="st-time"></span></a></li>
+          <li data-key="build" data-state="idle"><a href="chapters/05-ci.html"><span class="st-icon">·</span><span class="st-num">05</span><span class="st-name">build &amp; ci</span><span class="st-time"></span></a></li>
+          <li data-key="test" data-state="idle"><a href="chapters/05-ci.html#tests"><span class="st-icon">·</span><span class="st-num">06</span><span class="st-name">automated tests</span><span class="st-time"></span></a></li>
+          <li data-key="image" data-state="idle"><a href="chapters/06-docker.html"><span class="st-icon">·</span><span class="st-num">07</span><span class="st-name">containers</span><span class="st-time"></span></a></li>
+          <li data-key="scan" data-state="idle"><a href="chapters/11-devsecops.html"><span class="st-icon">·</span><span class="st-num">08</span><span class="st-name">security scan</span><span class="st-time"></span></a></li>
+          <li data-key="infra" data-state="idle"><a href="chapters/08-iac.html"><span class="st-icon">·</span><span class="st-num">09</span><span class="st-name">infra as code</span><span class="st-time"></span></a></li>
+          <li data-key="deploy" data-state="idle"><a href="chapters/09-release.html"><span class="st-icon">·</span><span class="st-num">10</span><span class="st-name">release</span><span class="st-time"></span></a></li>
+          <li data-key="watch" data-state="idle"><a href="chapters/10-observability.html"><span class="st-icon">·</span><span class="st-num">11</span><span class="st-name">observe &amp; page</span><span class="st-time"></span></a></li>
+          <li data-key="review" data-state="idle"><a href="chapters/12-career.html"><span class="st-icon">·</span><span class="st-num">12</span><span class="st-name">learn &amp; repeat</span><span class="st-time"></span></a></li>
+        </ol>
+        <div class="board__log" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== tools strip -->
+  <section class="band band--tight band--panel">
+    <div class="wrap">
+      <div class="strip">
+        <span class="strip__label">tools you will actually touch</span>
+        <span class="chip">bash</span><span class="chip">git</span><span class="chip">docker</span>
+        <span class="chip">docker&nbsp;compose</span><span class="chip">kubernetes</span><span class="chip">helm</span>
+        <span class="chip">github&nbsp;actions</span><span class="chip">terraform</span><span class="chip">ansible</span>
+        <span class="chip">nginx</span><span class="chip">prometheus</span><span class="chip">grafana</span>
+        <span class="chip">loki</span><span class="chip">argo&nbsp;cd</span><span class="chip">trivy</span>
+        <span class="chip">aws&nbsp;free&nbsp;tier</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== how it works -->
+  <section class="band" id="how">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><b>how it works</b></p>
+        <h2>Three passes over every single topic.</h2>
+        <p class="lede">Most DevOps material either drowns you in vocabulary or gives you commands to copy with no idea what they do. Each topic here is written the way a patient senior would explain it at a whiteboard.</p>
+      </div>
+
+      <div class="ways reveal">
+        <div class="way">
+          <p class="way__k">pass one</p>
+          <h3>Plain language</h3>
+          <p>What the thing is, what problem it was invented for, and where it sits in the pipeline — in short sentences, with the jargon defined the first time it appears.</p>
+        </div>
+        <div class="way">
+          <p class="way__k">pass two</p>
+          <h3>A real-life analogy</h3>
+          <p>Every abstract idea is mapped to something you have already lived through: a tiffin box, a kitchen during dinner rush, a hostel water tank, an airport security queue.</p>
+        </div>
+        <div class="way">
+          <p class="way__k">pass three</p>
+          <h3>Hands on the keys</h3>
+          <p>A short lab with the exact commands, the output you should expect, and one thing to deliberately break — because you only really learn a system by watching it fail.</p>
+        </div>
+      </div>
+
+      <!-- sample of the real lesson format -->
+      <div class="demo">
+        <div class="reveal">
+          <p class="eyebrow"><b>sample</b> <span>·</span> <span>chapter 07, topic 3</span></p>
+          <h3 style="font-size:var(--step-2)">What a lesson looks like</h3>
+          <p style="margin-top:.8rem;color:var(--ink-soft)">This is a real excerpt, not a mockup. Docker images are one of the ideas people nod along to for months without ever picturing correctly, so it gets an analogy, a diagram in words, and a command whose output you can compare against your own screen.</p>
+          <div class="analogy">
+            <span class="analogy__k">real life</span>
+            <p>An <b>image</b> is a recipe printed on a card. A <b>container</b> is the dish you cooked from it tonight. You can cook the same card a hundred times in a hundred kitchens and get the same dish — and throwing away tonight's dish never damages the card.</p>
+          </div>
+          <p style="color:var(--ink-soft)">Each layer of an image is one more line written on that card. Change the last line and you only re-cook the last step; change the first line and everything after it has to be made again. That is the whole secret to fast builds.</p>
+        </div>
+        <div class="reveal">
+          <div class="term">
+            <div class="term__bar">terminal · your laptop</div>
+<pre><b>docker build -t notes-api:v1 .</b>
+<i>=&gt; [1/5] FROM node:20-alpine       CACHED</i>
+<i>=&gt; [2/5] COPY package*.json ./     CACHED</i>
+<i>=&gt; [3/5] RUN npm ci                CACHED  <u>← 42s saved</u></i>
+<i>=&gt; [4/5] COPY . .                  0.2s</i>
+<i>=&gt; [5/5] RUN npm run build         3.1s</i>
+<i>=&gt; exporting layers                0.4s</i>
+<i>Successfully tagged notes-api:v1</i>
+
+<b>docker run -d -p 3000:3000 notes-api:v1</b>
+<i>c3f9a1b2d4e5</i>
+
+<b>curl -s localhost:3000/health</b>
+<i>{"status":"ok","uptime":1.42}</i></pre>
+          </div>
+          <div class="lab">
+            <span class="lab__k">now break it</span>
+            <h4>Move one line and watch the cache die</h4>
+            <p style="font-size:.97rem;color:var(--ink-soft)">Put <code>COPY . .</code> above <code>RUN npm ci</code>, rebuild, and time it. Every code change now re-installs every dependency. That one-line mistake is the most common reason a team's pipeline takes nine minutes instead of one.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== chapters -->
+  <section class="band band--panel" id="chapters">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><b>the syllabus</b> <span>·</span> <span>read in order, or jump to what you need</span></p>
+        <h2>Twelve log entries, beginning to on-call.</h2>
+      </div>
+
+      <div class="meter reveal" data-meter>
+        <span class="mono">progress</span>
+        <span class="meter__track"><span class="meter__fill"></span></span>
+        <span data-meter-label>nothing finished yet — chapter 01 takes about 25 minutes</span>
+        <button class="btn btn--sm btn--ghost" type="button" data-meter-reset hidden>Reset</button>
+      </div>
+
+      <div class="chapters reveal">
+
+        <a class="entry" href="chapters/01-foundations.html">
+          <span class="entry__num">01<small>START HERE</small></span>
+          <span>
+            <span class="entry__title">Foundations: what DevOps actually is</span>
+            <span class="entry__blurb">Why the wall between "developers" and "operations" existed, what broke because of it, and what teams changed to fix it. The vocabulary chapter — read this one even if you are in a hurry.</span>
+            <span class="entry__topics"><span>waterfall vs agile</span><span>the wall of confusion</span><span>CALMS</span><span>DORA metrics</span><span>SRE vs DevOps</span><span>platform teams</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag tag--ok">no setup</span>
+            <span>~25 min read</span>
+            <span data-chapter-flag="01"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/02-linux.html">
+          <span class="entry__num">02</span>
+          <span>
+            <span class="entry__title">Linux and the shell you live in</span>
+            <span class="entry__blurb">Nearly every server you will ever touch is Linux. Files, permissions, processes, packages, services and logs — plus enough bash scripting to automate your own boring work.</span>
+            <span class="entry__topics"><span>filesystem tour</span><span>permissions &amp; sudo</span><span>pipes &amp; grep</span><span>processes &amp; signals</span><span>systemd</span><span>ssh keys</span><span>bash scripts</span><span>cron</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">terminal lab</span>
+            <span>~45 min</span>
+            <span data-chapter-flag="02"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/03-networking.html">
+          <span class="entry__num">03</span>
+          <span>
+            <span class="entry__title">Networking without the textbook</span>
+            <span class="entry__blurb">What actually happens between typing a URL and seeing a page — IP, DNS, ports, TCP, TLS, proxies and load balancers — taught as a debugging skill rather than a diagram to memorise.</span>
+            <span class="entry__topics"><span>IP &amp; subnets</span><span>DNS records</span><span>ports &amp; sockets</span><span>TCP vs UDP</span><span>HTTP methods &amp; codes</span><span>TLS</span><span>reverse proxy</span><span>load balancing</span><span>firewalls</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">terminal lab</span>
+            <span>~40 min</span>
+            <span data-chapter-flag="03"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/04-git.html">
+          <span class="entry__num">04</span>
+          <span>
+            <span class="entry__title">Git, branches and working with humans</span>
+            <span class="entry__blurb">Git as a save-game system for code. Commits, branches, merges, rebases, the reflog escape hatch, and the review habits that decide whether a team ships daily or monthly.</span>
+            <span class="entry__topics"><span>the three areas</span><span>branching</span><span>merge vs rebase</span><span>conflicts</span><span>pull requests</span><span>trunk-based dev</span><span>tags &amp; versioning</span><span>undoing mistakes</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">terminal lab</span>
+            <span>~40 min</span>
+            <span data-chapter-flag="04"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/05-ci.html">
+          <span class="entry__num">05</span>
+          <span>
+            <span class="entry__title">Continuous integration: the robot reviewer</span>
+            <span class="entry__blurb">Build, test and package on every push. Writing your first GitHub Actions workflow, the testing pyramid, caching, matrix builds, artifacts, and how to keep secrets out of your repo.</span>
+            <span class="entry__topics"><span>what CI solves</span><span>workflow anatomy</span><span>runners &amp; jobs</span><span>test pyramid</span><span>caching</span><span>matrix builds</span><span>artifacts</span><span>secrets</span><span>flaky tests</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">github lab</span>
+            <span>~50 min</span>
+            <span data-chapter-flag="05"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/06-docker.html">
+          <span class="entry__num">06</span>
+          <span>
+            <span class="entry__title">Containers and Docker</span>
+            <span class="entry__blurb">"It works on my machine" ends here. Images, layers, Dockerfiles, volumes, networks, Compose, registries and multi-stage builds that cut an image from 1.1 GB to 90 MB.</span>
+            <span class="entry__topics"><span>containers vs VMs</span><span>images &amp; layers</span><span>Dockerfile</span><span>build cache</span><span>volumes</span><span>networks</span><span>compose</span><span>registries</span><span>multi-stage</span><span>debugging</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">docker lab</span>
+            <span>~55 min</span>
+            <span data-chapter-flag="06"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/07-kubernetes.html">
+          <span class="entry__num">07</span>
+          <span>
+            <span class="entry__title">Kubernetes, explained slowly</span>
+            <span class="entry__blurb">The scary chapter, taken one object at a time. Pods, deployments, services, ingress, config, secrets, probes, autoscaling, Helm — and a repeatable routine for debugging a broken pod.</span>
+            <span class="entry__topics"><span>why orchestration</span><span>control plane</span><span>pods</span><span>deployments</span><span>services</span><span>ingress</span><span>configmaps &amp; secrets</span><span>probes</span><span>resources</span><span>HPA</span><span>helm</span><span>kubectl debugging</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">kind/minikube lab</span>
+            <span>~70 min</span>
+            <span data-chapter-flag="07"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/08-iac.html">
+          <span class="entry__num">08</span>
+          <span>
+            <span class="entry__title">Infrastructure as code</span>
+            <span class="entry__blurb">Stop clicking in consoles. Terraform for creating infrastructure, Ansible for configuring it, why state files matter so much, and how to avoid the classic "someone changed it by hand" outage.</span>
+            <span class="entry__topics"><span>declarative vs imperative</span><span>terraform basics</span><span>state &amp; locking</span><span>variables &amp; outputs</span><span>modules</span><span>drift</span><span>ansible playbooks</span><span>idempotency</span><span>immutable infra</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">terraform lab</span>
+            <span>~55 min</span>
+            <span data-chapter-flag="08"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/09-release.html">
+          <span class="entry__num">09</span>
+          <span>
+            <span class="entry__title">Continuous delivery and releasing safely</span>
+            <span class="entry__blurb">Getting a tested build into production without holding your breath: environments, promotion, blue-green, canary, feature flags, rollbacks, database migrations, and GitOps with Argo CD.</span>
+            <span class="entry__topics"><span>CD vs deployment</span><span>environments</span><span>artifact promotion</span><span>blue-green</span><span>canary</span><span>feature flags</span><span>rollback</span><span>db migrations</span><span>gitops</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">pipeline lab</span>
+            <span>~50 min</span>
+            <span data-chapter-flag="09"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/10-observability.html">
+          <span class="entry__num">10</span>
+          <span>
+            <span class="entry__title">Observability, alerting and on-call</span>
+            <span class="entry__blurb">Logs, metrics and traces; Prometheus and Grafana; the difference between an alert worth waking up for and noise; SLOs and error budgets; and how to run an incident without panicking.</span>
+            <span class="entry__topics"><span>three signals</span><span>structured logs</span><span>metric types</span><span>PromQL basics</span><span>dashboards</span><span>alert design</span><span>SLI/SLO</span><span>error budgets</span><span>incident roles</span><span>postmortems</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">prometheus lab</span>
+            <span>~60 min</span>
+            <span data-chapter-flag="10"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/11-devsecops.html">
+          <span class="entry__num">11</span>
+          <span>
+            <span class="entry__title">DevSecOps: security you can automate</span>
+            <span class="entry__blurb">Secrets management, least privilege, dependency and image scanning, supply-chain basics, and the handful of pipeline checks that stop the majority of embarrassing mistakes.</span>
+            <span class="entry__topics"><span>shift left</span><span>secrets management</span><span>least privilege &amp; IAM</span><span>SAST/DAST/SCA</span><span>image scanning</span><span>supply chain &amp; SBOM</span><span>hardening</span><span>compliance basics</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag">scan lab</span>
+            <span>~45 min</span>
+            <span data-chapter-flag="11"></span>
+          </span>
+        </a>
+
+        <a class="entry" href="chapters/12-career.html">
+          <span class="entry__num">12<small>FINISH</small></span>
+          <span>
+            <span class="entry__title">Portfolio, interviews and what comes next</span>
+            <span class="entry__blurb">Four portfolio projects worth putting on a CV, how to talk about them, the questions interviewers actually ask, a home-lab setup that costs nothing, and how to keep learning after this diary ends.</span>
+            <span class="entry__topics"><span>4 projects</span><span>writing your README</span><span>interview questions</span><span>free home lab</span><span>certifications</span><span>what to read next</span></span>
+          </span>
+          <span class="entry__side">
+            <span class="tag tag--pink">career</span>
+            <span>~35 min</span>
+            <span data-chapter-flag="12"></span>
+          </span>
+        </a>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== arcade -->
+  <section class="band" id="arcade">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><b>the arcade</b> <span>·</span> <span>seven games, no install</span></p>
+        <h2>Reading teaches the words. Playing teaches the reflexes.</h2>
+        <p class="lede">Each game drills one thing that beginners get wrong in interviews and in production. They run in this browser, keep score, and tell you <em>why</em> an answer was wrong.</p>
+      </div>
+
+      <div class="arcade-grid">
+        <a class="game-card reveal" href="games.html#pipeline">
+          <span class="game-card__icon" aria-hidden="true">⛓</span>
+          <h3>Pipeline Builder</h3>
+          <p>Drag eight stages into the order a real deployment runs. Put the security scan after the deploy and the game will tell you exactly who you just paged.</p>
+          <span class="game-card__meta"><span>drag &amp; drop</span><span>ch. 05, 09</span></span>
+        </a>
+        <a class="game-card reveal" href="games.html#trainer">
+          <span class="game-card__icon" aria-hidden="true">⌨</span>
+          <h3>Terminal Trainer</h3>
+          <p>You get the goal — "show the last 50 lines of the nginx error log and follow it" — you type the command. 30 tasks across Linux, Git, Docker and kubectl.</p>
+          <span class="game-card__meta"><span>typing</span><span>ch. 02, 04, 06, 07</span></span>
+        </a>
+        <a class="game-card reveal" href="games.html#sorter">
+          <span class="game-card__icon" aria-hidden="true">⇄</span>
+          <h3>Container or VM?</h3>
+          <p>Sixteen statements, two bins. The fastest way to stop mixing up the two things every DevOps interview opens with.</p>
+          <span class="game-card__meta"><span>sorting</span><span>ch. 06</span></span>
+        </a>
+        <a class="game-card reveal" href="games.html#yaml">
+          <span class="game-card__icon" aria-hidden="true">☰</span>
+          <h3>YAML Doctor</h3>
+          <p>A manifest is broken and the cluster is refusing it. Click the line that is wrong. Five patients, increasingly sneaky.</p>
+          <span class="game-card__meta"><span>bug hunt</span><span>ch. 05, 07</span></span>
+        </a>
+        <a class="game-card reveal" href="games.html#incident">
+          <span class="game-card__icon" aria-hidden="true">🜂</span>
+          <h3>Incident Room</h3>
+          <p>3:14 a.m., checkout is failing, you are on call. Every choice moves the clock. Try to close it in under 20 minutes without making it worse.</p>
+          <span class="game-card__meta"><span>scenario</span><span>ch. 10</span></span>
+        </a>
+        <a class="game-card reveal" href="games.html#match">
+          <span class="game-card__icon" aria-hidden="true">◫</span>
+          <h3>Tool Match</h3>
+          <p>Memory game: pair each tool with the job it was built for. Ends the habit of saying "we'll use Kubernetes" for a static site.</p>
+          <span class="game-card__meta"><span>memory</span><span>all chapters</span></span>
+        </a>
+        <a class="game-card reveal" href="games.html#blitz">
+          <span class="game-card__icon" aria-hidden="true">⏱</span>
+          <h3>Interview Blitz</h3>
+          <p>Forty-one rapid questions with a timer and a streak counter — the ones that actually come up in a first-round DevOps interview.</p>
+          <span class="game-card__meta"><span>quiz</span><span>all chapters</span></span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== plan -->
+  <section class="band band--panel" id="plan">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><b>a plan that fits a job</b></p>
+        <h2>Four weeks, an hour a day.</h2>
+        <p class="lede">If you have more time, do the labs twice — once following along, once from memory. The second run is where the learning happens.</p>
+      </div>
+      <div class="weeks reveal">
+        <div class="week">
+          <p class="week__k">week one</p>
+          <h3>Ground floor</h3>
+          <p>Chapters 01–04. Get comfortable in a terminal and stop being afraid of Git. Finish by pushing a branch, opening a pull request and merging it yourself.</p>
+        </div>
+        <div class="week">
+          <p class="week__k">week two</p>
+          <h3>Automate the boring</h3>
+          <p>Chapters 05–06. A green pipeline on every push, and your own app running in a container you built. This is the week it starts feeling real.</p>
+        </div>
+        <div class="week">
+          <p class="week__k">week three</p>
+          <h3>Run it like production</h3>
+          <p>Chapters 07–09. A local cluster, infrastructure defined in code, and a canary release you can roll back on purpose.</p>
+        </div>
+        <div class="week">
+          <p class="week__k">week four</p>
+          <h3>Keep it alive</h3>
+          <p>Chapters 10–12. Dashboards, one alert worth waking up for, a scan in the pipeline, and a portfolio project written up properly.</p>
+        </div>
+      </div>
+      <div class="btn-row reveal" style="margin-top:2.2rem">
+        <a class="btn btn--primary" href="chapters/01-foundations.html">Begin week one →</a>
+        <a class="btn btn--ghost" href="cheatsheet.html">Grab the cheat sheet</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="index.html" style="margin-bottom:.8rem">
+          <span class="brand__mark" aria-hidden="true"></span>
+          <span>devops<em>diary</em></span>
+        </a>
+        <p style="color:var(--ink-soft);font-size:.95rem;max-width:34ch">A free, plain-language DevOps course written as a working logbook. No signup, no video paywall, no "master Kubernetes in 3 hours".</p>
+      </div>
+      <div>
+        <h4>Foundations</h4>
+        <ul>
+          <li><a href="chapters/01-foundations.html">01 · Foundations</a></li>
+          <li><a href="chapters/02-linux.html">02 · Linux &amp; shell</a></li>
+          <li><a href="chapters/03-networking.html">03 · Networking</a></li>
+          <li><a href="chapters/04-git.html">04 · Git</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Build &amp; ship</h4>
+        <ul>
+          <li><a href="chapters/05-ci.html">05 · CI</a></li>
+          <li><a href="chapters/06-docker.html">06 · Docker</a></li>
+          <li><a href="chapters/07-kubernetes.html">07 · Kubernetes</a></li>
+          <li><a href="chapters/08-iac.html">08 · IaC</a></li>
+          <li><a href="chapters/09-release.html">09 · Releasing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Run &amp; grow</h4>
+        <ul>
+          <li><a href="chapters/10-observability.html">10 · Observability</a></li>
+          <li><a href="chapters/11-devsecops.html">11 · DevSecOps</a></li>
+          <li><a href="chapters/12-career.html">12 · Career</a></li>
+          <li><a href="games.html">Arcade</a></li>
+          <li><a href="cheatsheet.html">Cheat sheet</a></li>
+          <li><a href="devopsdiary.apk" download>Get the app ↓</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <span>devops diary · written for people teaching themselves</span>
+      <span>progress is stored in your browser, nowhere else</span>
+      <span>built as static HTML — view source, it's all readable</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/js/site.js"></script>
+</body>
+</html>

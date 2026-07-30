@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>01 · Foundations: what DevOps actually is — DevOps Diary</title>
+<meta name="description" content="What DevOps means in plain language: why developers and operations were separated, what that cost, CALMS, the four DORA metrics, and how SRE and platform engineering fit in.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="02-linux.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 01</p>
+      <p class="eyebrow"><b>chapter 01</b> <span>·</span> <span>~25 min</span> <span>·</span> <span>no setup needed</span></p>
+      <h1>Foundations: what DevOps actually is</h1>
+      <p class="lede">Before any tool, one idea: the people who write software and the people who keep it running should be one team with one goal. Everything else in this diary — Docker, Kubernetes, pipelines, dashboards — exists to make that idea practical.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#what">What DevOps is, in one paragraph</a></li>
+        <li><a href="#wall">The wall of confusion</a></li>
+        <li><a href="#history">Waterfall → agile → DevOps</a></li>
+        <li><a href="#pipeline">The pipeline, end to end</a></li>
+        <li><a href="#calms">CALMS: the five ingredients</a></li>
+        <li><a href="#dora">Measuring it: four numbers</a></li>
+        <li><a href="#titles">SRE, platform, DevOps engineer</a></li>
+        <li><a href="#myths">Five myths worth killing early</a></li>
+        <li><a href="#lab">Lab: map your own pipeline</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="what"><span class="h2num">TOPIC 01</span>What DevOps is, in one paragraph</h2>
+      <p><b>DevOps is a way of working where the same team builds a piece of software and is responsible for running it in production — supported by enough automation that releasing becomes boring.</b> It is not a tool you install, not a person you hire, and not a job title you must have. It is a set of habits, plus the machinery that makes those habits cheap.</p>
+      <p>Notice the two halves, because most people only learn one of them. The <em>cultural</em> half is about ownership: you built it, you get the alert when it breaks. The <em>technical</em> half is about automation: if a release takes four humans and a checklist, nobody will do it often, so releases will be big, and big releases break things.</p>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Think of a restaurant where the chefs never see the dining room and the waiters are not allowed in the kitchen. Chefs cook whatever they like; waiters get shouted at by customers about food they can't change. Both sides are working hard. The restaurant still fails — because nobody owns the whole meal. DevOps is knocking down that hatch and letting the kitchen hear the dining room.</p>
+      </div>
+
+      <p>Here is the definition you can give in an interview, and mean it: <em>DevOps shortens the distance between an idea and a working feature in front of users, and shortens the distance between a failure and its fix.</em> Those two distances are the whole game.</p>
+
+      <h2 id="wall"><span class="h2num">TOPIC 02</span>The wall of confusion</h2>
+      <p>For decades, most companies were organised like this: a development team wrote code and "threw it over the wall" to an operations team, whose job was to install it on servers and keep the servers alive. That wall had a logic to it — different skills, different tools — but it created a permanent conflict of interest.</p>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Developers were rewarded for</th><th>Operations were rewarded for</th></tr></thead>
+          <tbody>
+            <tr><td>Shipping features fast</td><td>Nothing breaking</td></tr>
+            <tr><td>Change</td><td>Stability</td></tr>
+            <tr><td>Trying new libraries and versions</td><td>A boring, known, unchanging stack</td></tr>
+            <tr><td>Being finished at "code complete"</td><td>Being on call for someone else's code</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>The predictable results — you will still meet all of these in real companies:</p>
+      <ul>
+        <li><b>"Works on my machine."</b> The developer's laptop has different versions of everything than the server, so code that ran fine in testing dies in production.</li>
+        <li><b>Release nights.</b> Because deploying is risky and manual, changes get batched up for a monthly Saturday-night release. A hundred changes go out together, something breaks, and nobody knows which of the hundred did it.</li>
+        <li><b>Blame instead of fixes.</b> Ops says "bad code", dev says "bad servers", and the actual cause is never written down, so it happens again.</li>
+        <li><b>Manual snowflakes.</b> Someone SSHes into a server, edits a config to fix an outage at 2 a.m., and forgets. Six months later that server behaves differently from its twin and nobody knows why.</li>
+      </ul>
+
+      <div class="note">
+        <span class="note__k">the key insight</span>
+        <p>None of these problems are caused by lazy people. They are caused by a <em>structure</em> where the person who can fix the problem is not the person who feels it. Every practice in this diary is a way of putting feeling and fixing back into the same pair of hands.</p>
+      </div>
+
+      <h2 id="history"><span class="h2num">TOPIC 03</span>Waterfall → agile → DevOps</h2>
+      <p>A quick history, because the vocabulary makes no sense without it.</p>
+
+      <dl>
+        <dt>Waterfall (roughly 1970s–2000s)</dt>
+        <dd>Plan everything, then design everything, then build everything, then test everything, then release once. Works for building a bridge, where you cannot pour half a foundation and ask users what they think. Terrible for software, where requirements change while you build.</dd>
+        <dt>Agile (2001 onward)</dt>
+        <dd>Build in small slices, show them to users, adjust. Two-week sprints, stand-ups, backlogs. Agile fixed how software was <em>planned and built</em>… and stopped exactly at the point where the code had to reach real servers.</dd>
+        <dt>DevOps (roughly 2009 onward)</dt>
+        <dd>Extends the same small-batch thinking all the way to production and beyond: automated builds, automated tests, automated deploys, monitoring, and the same team owning the result. Agile without DevOps means a team that can plan in two-week slices but still releases twice a year.</dd>
+      </dl>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Waterfall is cooking a nine-course dinner for forty guests with no tasting until service. Agile is tasting each dish as you cook. DevOps is having a serving hatch wide enough that each dish reaches the table while it's hot — and a way to hear, immediately, that table six thinks the dal is over-salted.</p>
+      </div>
+
+      <h2 id="pipeline"><span class="h2num">TOPIC 04</span>The pipeline, end to end</h2>
+      <p>Here is the map for the rest of this diary. Every stage is a chapter, and the whole thing is what people mean when they say "the pipeline".</p>
+
+      <div class="term">
+        <div class="term__bar">the journey of one line of code</div>
+<pre><i># you, on your laptop</i>
+<b>1. plan</b>      ticket / issue: "checkout is slow on mobile"   <i>ch 01</i>
+<b>2. code</b>      edit files, run it locally                     <i>ch 02</i>
+<b>3. commit</b>    git commit + push a branch                     <i>ch 04</i>
+
+<i># the robots take over</i>
+<b>4. build</b>     install deps, compile, produce one artifact    <i>ch 05</i>
+<b>5. test</b>      unit + integration tests, linters              <i>ch 05</i>
+<b>6. package</b>   build a container image, tag it with the sha   <i>ch 06</i>
+<b>7. scan</b>      dependencies, secrets, image vulnerabilities   <i>ch 11</i>
+<b>8. provision</b> servers/cluster/db defined as code             <i>ch 08</i>
+<b>9. deploy</b>    staging → smoke test → canary → production     <i>ch 07, 09</i>
+
+<i># and it never really ends</i>
+<b>10. observe</b>  metrics, logs, traces, dashboards              <i>ch 10</i>
+<b>11. alert</b>    page a human only when users are hurting       <i>ch 10</i>
+<b>12. learn</b>    postmortem, then feed it back into "plan"      <i>ch 10, 12</i></pre>
+      </div>
+
+      <p>That loop — plan, build, run, learn, plan again — is why the DevOps logo is an infinity symbol. Two things about it are worth noticing now:</p>
+      <ul>
+        <li><b>Every stage is automated except the first and the last.</b> Thinking and learning are human work. Copying files to servers is not.</li>
+        <li><b>Feedback gets more expensive as you move right.</b> A typo caught by a linter costs five seconds. The same typo caught by a customer costs an incident, a rollback and a trust problem. This is why "shift left" is such a common phrase: move every check as early as it will go.</li>
+      </ul>
+
+      <h2 id="calms"><span class="h2num">TOPIC 05</span>CALMS: the five ingredients</h2>
+      <p>CALMS is a checklist for whether a team is actually doing DevOps or just renamed their ops team. Learn it — it comes up in interviews, and it is genuinely useful for spotting what your own team is missing.</p>
+
+      <dl>
+        <dt>C — Culture</dt>
+        <dd>Shared ownership and blameless problem-solving. Test: when something breaks, does the conversation start with "what happened?" or with "who did it?"</dd>
+        <dt>A — Automation</dt>
+        <dd>Builds, tests, deploys and infrastructure are code, not clicks. Test: could you deploy today's change with one command, and would you be comfortable doing it on a Friday afternoon?</dd>
+        <dt>L — Lean</dt>
+        <dd>Small batches, less work-in-progress, no queues of half-finished work. Test: how long does an average change wait between "developer finished" and "users have it"?</dd>
+        <dt>M — Measurement</dt>
+        <dd>You have numbers for both speed and stability, and you look at them. Test: can anyone in the team say how often you deploy, and what percentage of deploys cause a problem?</dd>
+        <dt>S — Sharing</dt>
+        <dd>Knowledge is written down, not stored in one person's head. Test: if the one person who knows how the payments deploy works goes on holiday, does anything ship?</dd>
+      </dl>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A hostel with one water tank: culture is everyone agreeing not to waste it, automation is a float valve instead of a person watching the tank, lean is filling little and often instead of a monthly flood, measurement is the level gauge on the side, and sharing is the note taped to the pump explaining how to restart it. Remove any one and someone eventually showers in cold water.</p>
+      </div>
+
+      <h2 id="dora"><span class="h2num">TOPIC 06</span>Measuring it: four numbers</h2>
+      <p>Years of research across thousands of teams (the DORA / <i>Accelerate</i> work) landed on four metrics that predict both software delivery performance and business outcomes. Two measure speed, two measure stability — and the striking finding is that they <em>rise together</em>. Teams that deploy more often are usually more stable, not less, because their changes are small and their recovery is practised.</p>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Metric</th><th>Question it answers</th><th>Weak</th><th>Strong</th></tr></thead>
+          <tbody>
+            <tr><td><b>Deployment frequency</b></td><td>How often do we ship to production?</td><td>Once a month or less</td><td>Multiple times a day</td></tr>
+            <tr><td><b>Lead time for changes</b></td><td>Commit → running in production?</td><td>Weeks or months</td><td>Under a day</td></tr>
+            <tr><td><b>Change failure rate</b></td><td>What share of deploys cause a problem?</td><td>Around 40–60%</td><td>Under 15%</td></tr>
+            <tr><td><b>Time to restore service</b></td><td>How fast do we recover from failure?</td><td>Days</td><td>Under an hour</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span class="note__k">why small batches make things safer</span>
+        <p>Deploying 100 changes at once means 100 suspects when it breaks, and a rollback that removes 99 innocent changes. Deploying one change at a time means one suspect and a trivial rollback. Frequency is not recklessness — it is how you shrink the size of the thing that can go wrong.</p>
+      </div>
+
+      <h2 id="titles"><span class="h2num">TOPIC 07</span>SRE, platform engineering, DevOps engineer</h2>
+      <p>The job titles overlap and companies use them inconsistently. Here is the honest version:</p>
+      <dl>
+        <dt>DevOps engineer</dt>
+        <dd>Strictly, a contradiction — DevOps is a way of working, not a role. In practice, this title means: the person who builds and maintains the pipelines, the infrastructure code and the tooling other developers use. This is the job most of this diary trains you for.</dd>
+        <dt>SRE (Site Reliability Engineer)</dt>
+        <dd>Google's specific implementation of these ideas, with a strong emphasis on measurement: define reliability targets (SLOs), track an error budget, and use it to decide between shipping features and fixing reliability. An SRE is an engineer who treats operations as a software problem.</dd>
+        <dt>Platform engineer</dt>
+        <dd>The current evolution: instead of doing deploys for other teams, build an internal platform — golden pipelines, templates, a CLI — so product teams can self-serve safely. Success is measured by how little product teams need to ask you.</dd>
+        <dt>Cloud engineer</dt>
+        <dd>Weighted toward one provider's building blocks (AWS, Azure, GCP): networking, IAM, managed databases, cost. Heavy overlap with chapters 08 and 09.</dd>
+      </dl>
+      <p>Do not spend energy picking a title now. The underlying skill set — Linux, networking, Git, containers, pipelines, IaC, observability — is the same for all four, and it is exactly the list in the sidebar of this site.</p>
+
+      <h2 id="myths"><span class="h2num">TOPIC 08</span>Five myths worth killing early</h2>
+      <ol>
+        <li><b>"DevOps means no ops team."</b> No — it means ops work is shared, automated and often turned into a platform. Specialists still exist; walls do not.</li>
+        <li><b>"DevOps means Kubernetes."</b> Plenty of excellent DevOps teams run on a couple of virtual machines and a shell script. Kubernetes is a tool for a specific problem (chapter 07 explains which).</li>
+        <li><b>"You need certifications first."</b> A working project you can explain beats a certificate you crammed. Chapter 12 gives you four such projects.</li>
+        <li><b>"Automation means nobody is on call."</b> Automation reduces toil, not responsibility. Someone still answers when the pager goes off — the point is that it goes off less, and the fix is faster.</li>
+        <li><b>"You must learn every tool."</b> Tools change every three years; the concepts do not. Learn <em>why</em> a category exists (config management, orchestration, secret storage) and picking up any specific tool takes a weekend.</li>
+      </ol>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>DevOps = shared ownership + automation, aimed at shortening two distances: idea → users, and failure → fix.</li>
+          <li>The wall between dev and ops caused "works on my machine", risky release nights and blame; small batches and automation dissolve all three.</li>
+          <li>CALMS is the ingredient list: culture, automation, lean, measurement, sharing.</li>
+          <li>Four numbers tell you if it's working: deployment frequency, lead time, change failure rate, time to restore.</li>
+          <li>Speed and stability are not a trade-off. Small, frequent, well-tested changes give you both.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>Map your own pipeline</h2>
+      <div class="lab">
+        <span class="lab__k">no tools required · 20 minutes · pen and paper is fine</span>
+        <h4>Draw the journey of one real change</h4>
+        <p>This is the exercise consultants charge a lot of money for, and it works on a team of one.</p>
+        <ol>
+          <li>Pick any recent change to any software you have worked on — a college project counts, a website tweak counts.</li>
+          <li>Write every step from "idea existed" to "a user could use it". Include waiting: "waited 2 days for review" is a step.</li>
+          <li>Next to each step, write how long it <em>took</em> and how long it <em>waited</em>.</li>
+          <li>Add up both columns. In almost every team, waiting massively exceeds working. That ratio is the thing DevOps attacks.</li>
+          <li>Circle the single longest wait, then ask one question: could a machine do this, or could it be made smaller?</li>
+        </ol>
+        <p style="margin-top:.8rem"><b>Why it matters:</b> you now have a concrete story to tell in an interview — "our lead time was five days, and four of them were waiting for a manual test environment" — which is far more convincing than reciting the definition of CI.</p>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">A team deploys once a month. Their manager wants fewer production incidents and proposes deploying once a quarter instead. What is wrong with that reasoning?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Bigger, rarer releases mean more changes per deploy, so failures get harder to diagnose and roll back</span></button>
+          <button class="opt" type="button"><span>Nothing — fewer deploys always means fewer incidents</span></button>
+          <button class="opt" type="button"><span>Quarterly releases are fine as long as there is a checklist</span></button>
+          <button class="opt" type="button"><span>The problem is the tooling, and cadence has no effect either way</span></button>
+        </div>
+        <p class="quiz__why">Risk lives in batch size, not in the calendar. One deploy with 300 changes has 300 suspects and an all-or-nothing rollback. The DORA research consistently finds high-frequency deployers have <em>lower</em> change failure rates, because each change is small and recovery is a well-practised routine.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Which of these is the clearest sign a team has adopted the <em>culture</em> half of DevOps, not just the tools?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>The developers who wrote a service are on the rotation that gets paged when it breaks</span></button>
+          <button class="opt" type="button"><span>They run Kubernetes in production</span></button>
+          <button class="opt" type="button"><span>They have a Jenkins server</span></button>
+          <button class="opt" type="button"><span>They renamed the ops team to "the DevOps team"</span></button>
+        </div>
+        <p class="quiz__why">Ownership of consequences is the load-bearing change. When the author of a change feels its failure, error handling, logging and rollback stop being someone else's problem — and every tool on the list gets used properly instead of ceremonially.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">"Lead time for changes" measures the time from…</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Code committed to that code running in production</span></button>
+          <button class="opt" type="button"><span>Ticket created to ticket closed</span></button>
+          <button class="opt" type="button"><span>Incident start to incident resolved</span></button>
+          <button class="opt" type="button"><span>Sprint start to sprint end</span></button>
+        </div>
+        <p class="quiz__why">Commit → production. Incident start → resolved is <em>time to restore service</em>, the recovery metric. Keeping the two apart matters, because they are improved by completely different work: pipelines versus rollbacks and observability.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="01">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="../index.html#chapters"><small>back to</small>All chapters</a>
+        <a href="02-linux.html"><small>next chapter</small>02 · Linux and the shell you live in →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 01 of 12</span>
+      <span><a href="../games.html">arcade</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+      <span>progress is stored in your browser, nowhere else</span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>11 · DevSecOps: security you can automate — DevOps Diary</title>
+<meta name="description" content="Practical DevSecOps: shifting security left, secrets management, least privilege and IAM, SAST/DAST/SCA scanning, container image scanning, supply chain and SBOMs, hardening and compliance basics.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="12-career.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 11</p>
+      <p class="eyebrow"><b>chapter 11</b> <span>·</span> <span>~45 min</span> <span>·</span> <span>scan lab</span></p>
+      <h1>DevSecOps: security you can automate</h1>
+      <p class="lede">Security stops being a department that says no when it becomes a set of checks in your pipeline. This chapter covers the handful of automated guardrails that prevent most real-world embarrassments — and what to do in the first ten minutes after leaking a credential.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#left">Why shift left</a></li>
+        <li><a href="#secrets">Secrets management</a></li>
+        <li><a href="#leaked">You leaked a credential</a></li>
+        <li><a href="#iam">Least privilege and IAM</a></li>
+        <li><a href="#scanning">The scanner alphabet</a></li>
+        <li><a href="#images">Container and IaC scanning</a></li>
+        <li><a href="#supply">Supply chain and SBOMs</a></li>
+        <li><a href="#hardening">Hardening checklists</a></li>
+        <li><a href="#pipeline">A secure pipeline</a></li>
+        <li><a href="#compliance">Compliance, briefly</a></li>
+        <li><a href="#lab">Lab: find your own holes</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="left"><span class="h2num">TOPIC 01</span>Why shift left</h2>
+      <p>The traditional model: build for six months, then a security team audits for two weeks and returns a spreadsheet of 200 findings, most of which are now expensive to fix because they are baked into the design.</p>
+      <p><b>DevSecOps</b> moves those checks into the pipeline, where they run on every pull request and fail in seconds. The economics are stark:</p>
+      <div class="term">
+        <div class="term__bar">the cost of finding the same flaw</div>
+<pre>  in your editor         seconds     a linter squiggle
+  on a pull request      minutes     a red check, fixed before review
+  in staging             hours       a ticket, a re-test
+  in production          days        an incident, a rollback, a rushed patch
+  after a breach         months      disclosure, regulators, lost trust</pre>
+      </div>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Airport security placed at the gate rather than the entrance. If you screen everyone at the door, one person with a prohibited item is turned away in five seconds. Screen at the gate and you must clear a full aircraft, delay every passenger and re-run the whole process. Same check, wildly different cost — and the only variable is <em>where</em> you put it.</p>
+      </div>
+      <p>The DevSecOps mindset in one line: <b>make the secure path the easy path.</b> A template repository with scanning already wired in, a secret store that is simpler to use than an env file, a base image that is already hardened. People do not bypass security because they are careless; they bypass it because the alternative was faster.</p>
+
+      <h2 id="secrets"><span class="h2num">TOPIC 02</span>Secrets management</h2>
+      <p>A secret is anything that grants access: passwords, API keys, tokens, private keys, connection strings. The rules, in order of importance:</p>
+      <ol>
+        <li><b>Never in Git.</b> Not in code, not in config, not in a "temporary" commit. Git history is forever and repositories get cloned, forked and mirrored.</li>
+        <li><b>Never in a container image.</b> <code>ENV</code> and <code>ARG</code> values are visible in <code>docker history</code> to anyone who can pull the image.</li>
+        <li><b>Inject at runtime</b> as environment variables or mounted files, from a store the platform controls.</li>
+        <li><b>Different secret per environment.</b> A staging credential must not open production.</li>
+        <li><b>Rotate on a schedule</b>, and immediately on any suspicion. Rotation you have never practised is rotation that will fail when you need it.</li>
+        <li><b>Prefer short-lived credentials.</b> A token that expires in an hour is dramatically less valuable to an attacker than a key that never expires.</li>
+      </ol>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Where</th><th>Use</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>CI/CD</td><td>The provider's secret store; OIDC for cloud access</td><td>OIDC removes static cloud keys entirely — worth the setup</td></tr>
+            <tr><td>Kubernetes</td><td>Secrets + RBAC, or External Secrets Operator</td><td>Base64 is not encryption (chapter 07)</td></tr>
+            <tr><td>Cloud</td><td>AWS Secrets Manager, GCP/Azure equivalents</td><td>Automatic rotation, audit logs, IAM-controlled</td></tr>
+            <tr><td>Self-hosted</td><td>HashiCorp Vault, Infisical, SOPS + age</td><td>SOPS lets you keep encrypted secrets in Git safely</td></tr>
+            <tr><td>Local dev</td><td><code>.env</code>, gitignored, with a committed <code>.env.example</code></td><td>Never real production values</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="leaked"><span class="h2num">TOPIC 03</span>You leaked a credential</h2>
+      <p>This happens to good engineers. What separates a non-event from a breach is the order of the next ten minutes.</p>
+      <div class="term">
+        <div class="term__bar">incident runbook: exposed secret</div>
+<pre>1. ROTATE FIRST.        Create a new credential, deploy it, disable the old one.
+                        <i>Assume the secret is public the instant it was pushed —</i>
+                        <i>bots scan new commits on public repos within seconds.</i>
+2. ASSESS ACCESS.       What could that credential reach? Which accounts?
+3. CHECK THE LOGS.      Any use from an unexpected IP, region or time?
+                        Cloud audit logs, database logs, provider dashboards.
+4. THEN CLEAN HISTORY.  git filter-repo / BFG, force-push, ask forks to re-clone.
+                        <i>This is hygiene, not containment.</i>
+5. PREVENT.             Add a secret scanner to pre-commit AND to CI.
+6. WRITE IT UP.         Blameless postmortem (chapter 10). The action item is
+                        "a secret could reach a commit", not "X was careless".</pre>
+      </div>
+      <div class="note">
+        <span class="note__k">the mistake to avoid</span>
+        <p>Deleting the commit first and rotating later — or not at all. Rewriting history does not un-publish anything: the value may already be in someone's clone, a CI log, a cache or a scraper's database. Only rotation actually revokes access, and it takes about the same effort.</p>
+      </div>
+
+      <h2 id="iam"><span class="h2num">TOPIC 04</span>Least privilege and IAM</h2>
+      <p><b>Least privilege</b>: every human, service and pipeline gets exactly the permissions it needs, and nothing more. It is the control that limits how bad any single compromise can be.</p>
+      <div class="term">
+        <div class="term__bar">the same deploy role, two ways</div>
+<pre><i># ✗ what people write when they are in a hurry</i>
+{ "Effect": "Allow", "Action": "*", "Resource": "*" }
+<i># a leak here loses the entire cloud account</i>
+
+<i># ✓ what the pipeline actually needs</i>
+{
+  "Effect": "Allow",
+  "Action": ["s3:PutObject", "s3:GetObject"],
+  "Resource": "arn:aws:s3:::acme-web-assets/*"
+}
+<i># a leak here lets someone write to one bucket prefix</i></pre>
+      </div>
+      <p>The practical habits: start from nothing and add permissions as things fail (rather than starting from admin and never trimming); use roles rather than long-lived users; scope by resource, not just by action; put MFA on every human account; and give production a separate account or project from staging so a mistake cannot cross the boundary. In Kubernetes the same idea is RBAC — a ServiceAccount per workload, with the narrowest role that works.</p>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Hotel keycards. The cleaner's card opens rooms on one floor during working hours; it does not open the safe, the server room or the accounts office. Nobody argues this is distrust — it is simply the design that means a lost card is an inconvenience rather than a crisis.</p>
+      </div>
+
+      <h2 id="scanning"><span class="h2num">TOPIC 05</span>The scanner alphabet</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Type</th><th>What it looks at</th><th>Catches</th><th>Tools</th></tr></thead>
+          <tbody>
+            <tr><td><b>SCA</b></td><td>Your dependencies</td><td>Known vulnerable library versions</td><td>Dependabot, <code>npm audit</code>, Trivy, Snyk</td></tr>
+            <tr><td><b>SAST</b></td><td>Your source code, statically</td><td>Injection, unsafe deserialisation, weak crypto</td><td>Semgrep, CodeQL, Bandit</td></tr>
+            <tr><td><b>Secret scanning</b></td><td>Commits and history</td><td>Keys and tokens about to be published</td><td>gitleaks, trufflehog, provider built-ins</td></tr>
+            <tr><td><b>Container scanning</b></td><td>Image layers</td><td>Vulnerable OS packages, bad configuration</td><td>Trivy, Grype, Docker Scout</td></tr>
+            <tr><td><b>IaC scanning</b></td><td>Terraform / K8s manifests</td><td>Public buckets, open security groups, no encryption</td><td>tfsec, Checkov, kube-score</td></tr>
+            <tr><td><b>DAST</b></td><td>The running application</td><td>Runtime issues: headers, auth flaws, XSS</td><td>OWASP ZAP, Nuclei</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>You do not need all six on day one. The highest value for the least effort, in order: <b>secret scanning</b> (prevents the worst mistake), <b>SCA</b> (most real vulnerabilities arrive through dependencies), then <b>IaC scanning</b> (catches the open-to-the-world bucket before it exists).</p>
+      <div class="note">
+        <span class="note__k">how to avoid scanner fatigue</span>
+        <p>A scanner that reports 400 findings gets muted, and a muted scanner is worse than none. Fail the build only on <b>high and critical severity in code paths you actually ship</b>; report the rest to a dashboard or a weekly ticket. Then tune. A gate people respect is worth more than a gate that is comprehensive.</p>
+      </div>
+
+      <h2 id="images"><span class="h2num">TOPIC 06</span>Container and IaC scanning</h2>
+      <div class="term">
+        <div class="term__bar">terminal · trivy, tfsec, gitleaks</div>
+<pre><i># what is vulnerable in my image? (and how much comes from the base)</i>
+<b>trivy image --severity HIGH,CRITICAL notes-api:v1</b>
+<i>Total: 4 (HIGH: 3, CRITICAL: 1)</i>
+
+<i># fail a build only on fixable criticals</i>
+<b>trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed notes-api:v1</b>
+
+<i># misconfigurations in terraform</i>
+<b>tfsec ./infra</b>
+<i>Result #1 CRITICAL Security group rule allows ingress from 0.0.0.0/0 to port 22</i>
+
+<i># kubernetes manifests</i>
+<b>trivy config ./k8s</b>          <i># runAsNonRoot, no limits, privileged, etc.</i>
+
+<i># secrets, in the whole history</i>
+<b>gitleaks detect --source . --redact</b></pre>
+      </div>
+      <p>Most image findings come from the base image, which makes the fix delightfully simple: <b>use a smaller base and rebuild regularly</b>. Moving from a full distribution image to <code>-slim</code>, <code>-alpine</code> or distroless routinely removes dozens of vulnerabilities in packages your app never used — which is the same multi-stage build argument from chapter 06, now with a security number attached.</p>
+
+      <h2 id="supply"><span class="h2num">TOPIC 07</span>Supply chain and SBOMs</h2>
+      <p>Your application is mostly other people's code. A typical Node or Python service pulls in hundreds of transitive dependencies, any one of which could be compromised or abandoned. <b>Supply chain security</b> is about knowing and controlling what you ship.</p>
+      <ul>
+        <li><b>Pin and lock.</b> Commit the lockfile; pin base images to a version or digest. Reproducibility is a security property, not just a convenience.</li>
+        <li><b>Generate an SBOM</b> — a Software Bill of Materials listing every component and version. When the next widely-exploited vulnerability lands, "are we affected?" becomes a one-minute query instead of a two-day audit.</li>
+        <li><b>Verify provenance.</b> Sign your images (<code>cosign</code>) and, in a mature setup, let the cluster admit only signed images. That closes the "someone pushed a different image to that tag" gap.</li>
+        <li><b>Pin third-party CI actions</b> to a commit SHA, not a moving tag. A pipeline action runs with your secrets — treat it as production code.</li>
+        <li><b>Beware typosquats.</b> Malicious packages with names one letter from a popular one are a standing attack. Copy names from the registry, do not retype them.</li>
+      </ul>
+      <div class="term">
+        <div class="term__bar">terminal · sbom and signing</div>
+<pre><b>trivy image --format cyclonedx -o sbom.json notes-api:v1</b>
+<b>syft notes-api:v1 -o spdx-json &gt; sbom.spdx.json</b>
+
+<b>cosign sign ghcr.io/acme/notes-api@sha256:9f2a…</b>
+<b>cosign verify ghcr.io/acme/notes-api@sha256:9f2a… --certificate-identity-regexp '.*'</b></pre>
+      </div>
+
+      <h2 id="hardening"><span class="h2num">TOPIC 08</span>Hardening checklists</h2>
+      <h3>Containers</h3>
+      <ul>
+        <li>Run as a non-root user; set <code>runAsNonRoot: true</code> in Kubernetes.</li>
+        <li>Read-only root filesystem where possible; drop all Linux capabilities you do not need.</li>
+        <li>Never <code>privileged: true</code>, and never mount the Docker socket into a container you did not write.</li>
+        <li>Set memory and CPU limits — resource exhaustion is a denial-of-service vector, not just an operations concern.</li>
+        <li>Multi-stage build: no compilers, shells or package managers in the runtime image.</li>
+      </ul>
+      <h3>Network and hosts</h3>
+      <ul>
+        <li>Default deny; open the minimum per tier. Databases are never internet-facing (chapter 03).</li>
+        <li>SSH by key only, from a bastion or VPN. No password authentication, no root login.</li>
+        <li>TLS everywhere, with automated renewal and an alert at 14 days to expiry.</li>
+        <li>In Kubernetes, use NetworkPolicies so a compromised pod cannot talk to everything in the cluster.</li>
+      </ul>
+      <h3>Application</h3>
+      <ul>
+        <li>Validate input at the boundary; use parameterised queries, never string-concatenated SQL.</li>
+        <li>Security headers: HSTS, a content security policy, <code>X-Content-Type-Options</code>.</li>
+        <li>Rate-limit authentication endpoints; log authentication failures (without logging the credentials).</li>
+        <li>Patch on a schedule you can actually keep. An unpatched known vulnerability is the most commonly exploited thing there is.</li>
+      </ul>
+
+      <h2 id="pipeline"><span class="h2num">TOPIC 09</span>A secure pipeline</h2>
+      <div class="term">
+        <div class="term__bar">.github/workflows/security.yml (abridged)</div>
+<pre>on: [pull_request]
+
+permissions:
+  contents: read              <i># start from the minimum, add what you need</i>
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }          <i># full history for secret scanning</i>
+
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2  <i># pin to a SHA in real life</i>
+
+      - name: Dependency audit (SCA)
+        run: npm audit --audit-level=high
+
+      - name: Static analysis (SAST)
+        run: semgrep ci --config auto
+
+      - name: Build image
+        run: docker build -t app:${{ github.sha }} .
+
+      - name: Image scan
+        run: trivy image --exit-code 1 --severity CRITICAL
+             --ignore-unfixed app:${{ github.sha }}
+
+      - name: IaC scan
+        run: trivy config ./infra ./k8s
+
+      - name: SBOM
+        run: trivy image --format cyclonedx -o sbom.json app:${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        with: { name: sbom, path: sbom.json }</pre>
+      </div>
+      <p>Note the placement: every one of these runs <b>before</b> the deploy stage, which is exactly the ordering the <a href="../games.html#pipeline">Pipeline Builder</a> game tests. A scan after the deploy tells you what your users were already exposed to.</p>
+
+      <h2 id="compliance"><span class="h2num">TOPIC 10</span>Compliance, briefly</h2>
+      <p>You will meet these acronyms, and DevOps work is usually what satisfies them:</p>
+      <dl>
+        <dt>SOC 2 / ISO 27001</dt><dd>Prove you have controls and that you follow them. Your pull-request reviews, access logs, change history and alerting are the evidence.</dd>
+        <dt>GDPR / DPDP-style data laws</dt><dd>Know what personal data you hold, where it lives, how long you keep it, and be able to delete it. Log hygiene matters here — see topic 03 of chapter 10.</dd>
+        <dt>PCI DSS</dt><dd>If you touch card data: network segmentation, encryption, strict access control, retained audit trails.</dd>
+      </dl>
+      <p>The reframe that makes this bearable: <b>compliance is mostly automation plus evidence.</b> A team already doing code review, IaC, immutable artifacts, least privilege and centralised logging is most of the way there, and the audit becomes an exercise in exporting what you already produce.</p>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>Move checks left: the same finding costs seconds on a PR and weeks after a breach.</li>
+          <li>Secrets: never in Git or images, injected at runtime, per environment, rotated, short-lived where possible.</li>
+          <li>Leaked a credential? Rotate first. History cleanup is hygiene, not containment.</li>
+          <li>Least privilege limits the damage of any single compromise. Roles over static keys; OIDC over stored cloud keys.</li>
+          <li>Start with three scanners: secrets, dependencies (SCA), IaC.</li>
+          <li>Fail builds only on high/critical, or people will mute the scanner.</li>
+          <li>Smaller base images plus regular rebuilds remove most image findings for free.</li>
+          <li>Keep an SBOM so "are we affected?" takes a minute.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>Find your own holes</h2>
+      <div class="lab">
+        <span class="lab__k">45 minutes · your own repo from earlier chapters</span>
+        <h4>Scan what you built, then fix the worst of it</h4>
+        <ol>
+          <li><b>Secret scan your history:</b> <code>docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --redact</code>. Read every finding, including test fixtures.</li>
+          <li>Add a pre-commit hook that runs the same scan on staged changes. Then try to commit a fake AWS key (<code>AKIAIOSFODNN7EXAMPLE</code>) and confirm you are blocked.</li>
+          <li><b>Scan your image:</b> <code>trivy image --severity HIGH,CRITICAL yourapp:v1</code>. Note the total.</li>
+          <li><b>Fix it the easy way:</b> switch the base image from a full distribution to <code>-alpine</code>, <code>-slim</code> or distroless, rebuild, and scan again. Write down both numbers — a 90% reduction from a one-line change is a genuinely good interview story.</li>
+          <li><b>Harden the container:</b> add a non-root user, drop capabilities, and set a read-only root filesystem if your app allows it. Re-run <code>trivy config</code> on your Kubernetes manifests and clear the warnings.</li>
+          <li><b>Scan your infrastructure:</b> run <code>trivy config ./infra</code> (or <code>tfsec</code>) against the chapter-08 Terraform. Deliberately add a security group open to <code>0.0.0.0/0</code> on port 22 first, and confirm the scanner catches it.</li>
+          <li><b>Least privilege drill:</b> take any IAM policy or Kubernetes Role you have written and remove permissions one at a time until something breaks. Add back only what was needed. That is the whole discipline.</li>
+          <li><b>Wire it into CI:</b> add the security workflow from topic 09 and make one job fail on purpose so you can see the gate work.</li>
+          <li><b>Generate an SBOM</b> and store it as a build artifact. Then answer this out loud: if a critical vulnerability in your HTTP library were announced tonight, how would you know whether you ship it?</li>
+        </ol>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">A Kubernetes Secret holds your database password. A colleague says "it's fine, it's encrypted." What is the accurate correction?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>It is base64-encoded, not encrypted — protection comes from RBAC, etcd encryption at rest, and ideally an external secret store</span></button>
+          <button class="opt" type="button"><span>They are right; Kubernetes encrypts Secrets with a per-cluster key by default</span></button>
+          <button class="opt" type="button"><span>Secrets are encrypted only in managed clusters</span></button>
+          <button class="opt" type="button"><span>Secrets are encrypted but ConfigMaps are not</span></button>
+        </div>
+        <p class="quiz__why">Base64 is an encoding anyone can reverse in one command. What actually protects a Secret is who can read it (RBAC), whether etcd is encrypted at rest, and keeping the real value outside Git — for example with the External Secrets Operator pulling from a cloud secret manager.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">A pull request from a fork triggers your pipeline. Why should that run not have production deploy credentials?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Anyone can open a fork PR containing code that runs in your pipeline and exfiltrates the secrets</span></button>
+          <button class="opt" type="button"><span>Fork runs are slower and would time out</span></button>
+          <button class="opt" type="button"><span>Forks cannot access the container registry</span></button>
+          <button class="opt" type="button"><span>It would consume too many CI minutes</span></button>
+        </div>
+        <p class="quiz__why">A pipeline executes code from the pull request, so an untrusted PR that gets secrets can simply print or upload them. That is why CI providers withhold secrets from fork runs by default, and why deploy jobs should be gated on a trusted branch or an environment with manual approval — never on an event a stranger can trigger.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Your image scanner reports 380 findings, so the team stops reading them. What is the best next step?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Fail the build only on fixable critical/high findings, move the rest to a dashboard, and shrink the base image to remove most of them at the source</span></button>
+          <button class="opt" type="button"><span>Remove the scanner — it is not providing value</span></button>
+          <button class="opt" type="button"><span>Fail the build on every finding to force action</span></button>
+          <button class="opt" type="button"><span>Set the scanner to run monthly instead</span></button>
+        </div>
+        <p class="quiz__why">Signal quality decides whether a control survives contact with a deadline. Gate on the small set that matters and is actually fixable, report the rest without blocking, and attack the root cause — most findings live in base-image packages your application never calls, so a slimmer base deletes them wholesale.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="11">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="10-observability.html"><small>previous</small>← 10 · Observability</a>
+        <a href="12-career.html"><small>next chapter</small>12 · Portfolio, interviews and what comes next →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 11 of 12</span>
+      <span><a href="../games.html#pipeline">play: pipeline builder</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

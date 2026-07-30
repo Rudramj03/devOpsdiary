@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>Cheat sheet — the commands you'll forget · DevOps Diary</title>
+<meta name="description" content="One-page DevOps reference: Linux, networking, Git, Docker, Compose, kubectl, Terraform, Ansible and PromQL commands, plus the debugging ladders and status-code tables from the diary.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="index.html#chapters">Chapters</a>
+      <a href="index.html#how">How it works</a>
+      <a href="games.html">Arcade</a>
+      <a href="cheatsheet.html">Cheat sheet</a>
+      <a href="index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="chapters/01-foundations.html">Start chapter 01</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="index.html">diary</a> / cheat sheet</p>
+      <h1>The commands you'll forget</h1>
+      <p class="lede">Everything from the twelve chapters, on one page, in the order you reach for it. Print it, bookmark it, or keep it open in a second tab during the labs.</p>
+      <div class="strip" style="margin-top:1.4rem">
+        <span class="strip__label">jump to</span>
+        <a class="chip" href="#ladders">debugging ladders</a>
+        <a class="chip" href="#linux">linux</a>
+        <a class="chip" href="#net">networking</a>
+        <a class="chip" href="#git">git</a>
+        <a class="chip" href="#docker">docker</a>
+        <a class="chip" href="#k8s">kubectl</a>
+        <a class="chip" href="#iac">terraform / ansible</a>
+        <a class="chip" href="#obs">promql</a>
+        <a class="chip" href="#tables">reference tables</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap" style="padding-bottom:var(--band-y)">
+
+    <!-- ================================================= ladders -->
+    <h2 id="ladders" class="display" style="font-size:var(--step-2);margin:2rem 0 1rem">The three ladders</h2>
+    <p style="color:var(--ink-soft);max-width:70ch;margin-bottom:1.4rem">If you memorise nothing else on this page, memorise these. Each one turns panic into an ordered set of cheap checks.</p>
+
+    <div class="play-cols">
+      <div class="term">
+        <div class="term__bar">a request is failing (ch 03)</div>
+<pre><b>1</b> dig name +short        <i>resolves?</i>
+<b>2</b> ping / traceroute      <i>reachable?</i>
+<b>3</b> nc -zv host port       <i>refused = nothing listening
+                          timeout = firewall</i>
+<b>4</b> curl -vI https://…     <i>TLS ok?</i>
+<b>5</b> curl -i  https://…     <i>4xx client / 5xx server</i>
+<b>6</b> proxy log → app log → db
+   <i>502 not answering
+   504 too slow
+   500 threw an error</i></pre>
+      </div>
+      <div class="term">
+        <div class="term__bar">a pod is unhappy (ch 07)</div>
+<pre><b>1</b> kubectl get pods       <i>read STATUS</i>
+<b>2</b> kubectl describe pod X <i>read EVENTS</i>
+<b>3</b> kubectl logs X --previous
+<b>4</b> kubectl get endpoints S
+   <i>empty = label/port mismatch</i>
+<b>5</b> kubectl top pods       <i>OOM? 137?</i>
+
+<i>Pending      → not scheduled
+ImagePull…   → tag / registry
+CrashLoop…   → logs --previous
+0/1 ready    → readiness probe</i></pre>
+      </div>
+      <div class="term">
+        <div class="term__bar">you are on call (ch 10)</div>
+<pre><b>1</b> ACKNOWLEDGE the page
+<b>2</b> ASSESS user impact (dashboard)
+<b>3</b> DECLARE + name a commander
+<b>4</b> MITIGATE  <i>rollback / flag off</i>
+<b>5</b> VERIFY    <i>real request, all regions</i>
+<b>6</b> DIAGNOSE  <i>now, calmly</i>
+<b>7</b> DOCUMENT  <i>within 48h</i>
+
+<i>mitigation BEFORE diagnosis,
+every single time.</i></pre>
+      </div>
+    </div>
+
+    <!-- ================================================= linux -->
+    <h2 id="linux" class="display" style="font-size:var(--step-2);margin:2.6rem 0 1rem">Linux &amp; shell</h2>
+    <div class="sheet-grid">
+      <div class="sheet">
+        <h3>Orientation</h3>
+        <dl>
+          <dt>whoami · hostname · pwd</dt><dd>Who, where, which machine</dd>
+          <dt>ls -la</dt><dd>All files, long format</dd>
+          <dt>which cmd · echo $PATH</dt><dd>Which binary runs</dd>
+          <dt>history | tail -20</dt><dd>What did I just do?</dd>
+          <dt>cat /etc/os-release</dt><dd>Which distro</dd>
+          <dt>man cmd · cmd --help</dt><dd>The manual</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Files &amp; disk</h3>
+        <dl>
+          <dt>tail -f -n 100 file</dt><dd>Follow a log</dd>
+          <dt>less file</dt><dd>Page through (q quits)</dd>
+          <dt>find /etc -name "*.conf" -mtime -1</dt><dd>Changed in 24h</dd>
+          <dt>du -sh /var/* | sort -h</dt><dd>What's eating the disk</dd>
+          <dt>df -h</dt><dd>How full each filesystem is</dd>
+          <dt>ls -l /proc/*/fd | grep deleted</dt><dd>Deleted-but-open file</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Permissions</h3>
+        <dl>
+          <dt>chmod +x deploy.sh</dt><dd>Make executable</dd>
+          <dt>chmod 750 file</dt><dd>owner rwx, group rx, other none</dd>
+          <dt>chmod 600 ~/.ssh/id_ed25519</dt><dd>Required for private keys</dd>
+          <dt>chown user:group file</dt><dd>Change ownership</dd>
+          <dt>sudo -u deploy cmd</dt><dd>Run as another user</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Pipes that answer questions</h3>
+        <dl>
+          <dt>awk '{print $1}' f | sort | uniq -c | sort -rn</dt><dd>Top values in a column</dd>
+          <dt>grep -rn "TODO" src/</dt><dd>Recursive, with line numbers</dd>
+          <dt>grep -c ' 500 ' access.log</dt><dd>Count matches</dd>
+          <dt>sed 's/old/new/g' f</dt><dd>Find and replace</dd>
+          <dt>cmd | tee out.txt</dt><dd>Print and save</dd>
+          <dt>cmd 2&gt;/dev/null</dt><dd>Discard errors</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Processes &amp; services</h3>
+        <dl>
+          <dt>ps aux | grep nginx</dt><dd>Find a process</dd>
+          <dt>kill PID · kill -9 PID</dt><dd>SIGTERM (polite) · SIGKILL (not)</dd>
+          <dt>top · htop · docker stats</dt><dd>Live resource use</dd>
+          <dt>systemctl status|restart|enable --now X</dt><dd>Manage a service</dd>
+          <dt>journalctl -u X -n 100 -f</dt><dd>That service's logs</dd>
+          <dt>free -h · nproc · uptime</dt><dd>Memory, CPUs, load</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>SSH &amp; scripts</h3>
+        <dl>
+          <dt>ssh-keygen -t ed25519</dt><dd>Make a key pair</dd>
+          <dt>ssh-copy-id user@host</dt><dd>Install the public key</dd>
+          <dt>scp file host:/tmp/</dt><dd>Copy one file</dd>
+          <dt>rsync -avz ./dir/ host:/dir/</dt><dd>Sync a folder</dd>
+          <dt>ssh -L 9090:localhost:9090 host</dt><dd>Tunnel a remote port</dd>
+          <dt>set -euo pipefail</dt><dd>First line of every script</dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- ================================================= networking -->
+    <h2 id="net" class="display" style="font-size:var(--step-2);margin:2.6rem 0 1rem">Networking</h2>
+    <div class="sheet-grid">
+      <div class="sheet">
+        <h3>DNS</h3>
+        <dl>
+          <dt>dig name +short</dt><dd>Just the answer</dd>
+          <dt>dig name @8.8.8.8</dt><dd>Ask another resolver — is it my cache?</dd>
+          <dt>dig +trace name</dt><dd>Follow the delegation</dd>
+          <dt>getent hosts name</dt><dd>What the OS resolves</dd>
+          <dt>cat /etc/hosts</dt><dd>Local overrides</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Ports &amp; connections</h3>
+        <dl>
+          <dt>ss -ltnp</dt><dd>Listening sockets + process</dd>
+          <dt>ss -tn state established</dt><dd>Current connections</dd>
+          <dt>nc -zv host 5432</dt><dd>Is that port open?</dd>
+          <dt>0.0.0.0 vs 127.0.0.1</dt><dd>All interfaces vs local only</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>HTTP &amp; TLS</h3>
+        <dl>
+          <dt>curl -i URL</dt><dd>Headers + body</dd>
+          <dt>curl -v URL</dt><dd>The whole conversation</dd>
+          <dt>curl -s -o /dev/null -w '%{http_code} %{time_total}\n' URL</dt><dd>Status + timing</dd>
+          <dt>curl --resolve host:443:IP URL</dt><dd>Test one server behind a name</dd>
+          <dt>openssl s_client -connect host:443</dt><dd>Certificate details</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>nginx &amp; firewall</h3>
+        <dl>
+          <dt>nginx -t</dt><dd>Test config before reloading</dd>
+          <dt>systemctl reload nginx</dt><dd>Reload with no dropped connections</dd>
+          <dt>ufw allow 22/tcp · ufw enable</dt><dd>Allow SSH before enabling</dd>
+          <dt>ufw status numbered</dt><dd>Current rules</dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- ================================================= git -->
+    <h2 id="git" class="display" style="font-size:var(--step-2);margin:2.6rem 0 1rem">Git</h2>
+    <div class="sheet-grid">
+      <div class="sheet">
+        <h3>Daily</h3>
+        <dl>
+          <dt>git status</dt><dd>Run it constantly</dd>
+          <dt>git add -p</dt><dd>Stage selected chunks</dd>
+          <dt>git commit -am "msg"</dt><dd>Stage tracked + commit</dd>
+          <dt>git log --oneline --graph -10</dt><dd>Shape of history</dd>
+          <dt>git diff · git diff --staged</dt><dd>Unstaged · staged changes</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Branches</h3>
+        <dl>
+          <dt>git switch -c feat/x</dt><dd>Create and switch</dd>
+          <dt>git fetch origin</dt><dd>Download, change nothing</dd>
+          <dt>git pull --rebase</dt><dd>Tidier than a merge pull</dd>
+          <dt>git rebase origin/main</dt><dd>Replay your commits on top</dd>
+          <dt>git log --oneline origin/main..HEAD</dt><dd>What's mine and unpushed</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Undo</h3>
+        <dl>
+          <dt>git restore file</dt><dd>Discard local edits</dd>
+          <dt>git restore --staged file</dt><dd>Unstage, keep edits</dd>
+          <dt>git commit --amend</dt><dd>Fix the last commit (unpushed)</dd>
+          <dt>git reset --soft HEAD~1</dt><dd>Undo commit, keep changes</dd>
+          <dt>git revert SHA</dt><dd>The only safe undo for pushed work</dd>
+          <dt>git reflog</dt><dd>Find "lost" commits</dd>
+          <dt>git stash push -m "wip" · git stash pop</dt><dd>Park work</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Releases</h3>
+        <dl>
+          <dt>git tag -a v2.3.0 -m "…" &amp;&amp; git push origin v2.3.0</dt><dd>Mark a release</dd>
+          <dt>git describe --tags</dt><dd>Where am I relative to the last tag</dd>
+          <dt>git bisect start / bad / good</dt><dd>Binary-search for the bad commit</dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- ================================================= docker -->
+    <h2 id="docker" class="display" style="font-size:var(--step-2);margin:2.6rem 0 1rem">Docker &amp; Compose</h2>
+    <div class="sheet-grid">
+      <div class="sheet">
+        <h3>Run</h3>
+        <dl>
+          <dt>docker run -d -p 8080:3000 --name api img</dt><dd>host:container ports</dd>
+          <dt>docker run -it --rm ubuntu bash</dt><dd>Throwaway shell</dd>
+          <dt>docker ps -a</dt><dd>Including stopped, with exit codes</dd>
+          <dt>docker logs -f api</dt><dd>Follow output</dd>
+          <dt>docker exec -it api sh</dt><dd>Shell inside a running container</dd>
+          <dt>docker run -it --rm --entrypoint sh img</dt><dd>When it exits instantly</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Build</h3>
+        <dl>
+          <dt>docker build -t api:v2 .</dt><dd>Don't forget the context dot</dd>
+          <dt>docker build --no-cache -t api:v2 .</dt><dd>Cold build, for comparison</dd>
+          <dt>docker history api:v2</dt><dd>Layer sizes — find the fat</dd>
+          <dt>docker images · docker system df</dt><dd>What's on disk</dd>
+          <dt>docker system prune -a</dt><dd>Reclaim space (careful)</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Data &amp; network</h3>
+        <dl>
+          <dt>-v pgdata:/var/lib/postgresql/data</dt><dd>Named volume (databases)</dd>
+          <dt>-v "$PWD:/app"</dt><dd>Bind mount (local dev)</dd>
+          <dt>docker network create appnet</dt><dd>Then reach containers by name</dd>
+          <dt>docker inspect api</dt><dd>Env, mounts, network, command</dd>
+          <dt>docker diff api</dt><dd>What it wrote</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Compose &amp; registry</h3>
+        <dl>
+          <dt>docker compose up -d --build</dt><dd>Build and start the stack</dd>
+          <dt>docker compose logs -f api</dt><dd>One service's logs</dd>
+          <dt>docker compose down</dt><dd>Stop; <b>-v also deletes data</b></dd>
+          <dt>docker tag img ghcr.io/u/img:SHA</dt><dd>Immutable tag</dd>
+          <dt>docker push ghcr.io/u/img:SHA</dt><dd>Never deploy :latest</dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- ================================================= kubernetes -->
+    <h2 id="k8s" class="display" style="font-size:var(--step-2);margin:2.6rem 0 1rem">kubectl</h2>
+    <div class="sheet-grid">
+      <div class="sheet">
+        <h3>Look</h3>
+        <dl>
+          <dt>kubectl get pods -n ns -o wide</dt><dd>With node and IP</dd>
+          <dt>kubectl get pods -w</dt><dd>Watch state changes live</dd>
+          <dt>kubectl describe pod X</dt><dd>Events at the bottom = the answer</dd>
+          <dt>kubectl logs -f X · --previous</dt><dd>Live · the crashed instance</dd>
+          <dt>kubectl get endpoints svc</dt><dd>Empty = selector/port mismatch</dd>
+          <dt>kubectl get events --sort-by=.lastTimestamp</dt><dd>Recent cluster activity</dd>
+          <dt>kubectl top pods · nodes</dt><dd>Actual usage</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Change</h3>
+        <dl>
+          <dt>kubectl apply -f k8s/</dt><dd>Declarative, whole folder</dd>
+          <dt>kubectl set image deploy/api api=img:SHA</dt><dd>Deploy a version</dd>
+          <dt>kubectl rollout status deploy/api</dt><dd>Wait and watch</dd>
+          <dt>kubectl rollout undo deploy/api</dt><dd>The 3 a.m. command</dd>
+          <dt>kubectl rollout restart deploy/api</dt><dd>Pick up new config</dd>
+          <dt>kubectl scale deploy/api --replicas=5</dt><dd>More copies</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Reach in</h3>
+        <dl>
+          <dt>kubectl exec -it X -- sh</dt><dd>Shell in a pod</dd>
+          <dt>kubectl port-forward svc/api 8080:80</dt><dd>Test from your laptop</dd>
+          <dt>kubectl cp X:/path ./local</dt><dd>Copy a file out</dd>
+          <dt>kubectl config get-contexts</dt><dd><b>Check this before any change</b></dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Helm</h3>
+        <dl>
+          <dt>helm upgrade --install name ./chart -f values.prod.yaml</dt><dd>Idempotent deploy</dd>
+          <dt>helm template ./chart -f values.yaml</dt><dd>See the YAML first</dd>
+          <dt>helm rollback name 3</dt><dd>Back to revision 3</dd>
+          <dt>helm list -A</dt><dd>Everything installed</dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- ================================================= iac -->
+    <h2 id="iac" class="display" style="font-size:var(--step-2);margin:2.6rem 0 1rem">Terraform &amp; Ansible</h2>
+    <div class="sheet-grid">
+      <div class="sheet">
+        <h3>Terraform loop</h3>
+        <dl>
+          <dt>terraform init</dt><dd>Providers + backend</dd>
+          <dt>terraform fmt -recursive · validate</dt><dd>Format and check</dd>
+          <dt>terraform plan -out=tfplan</dt><dd>Read every line</dd>
+          <dt>terraform apply tfplan</dt><dd>Apply what you reviewed</dd>
+          <dt>terraform destroy</dt><dd>Your wallet's best friend</dd>
+          <dt>terraform plan -detailed-exitcode</dt><dd>Exit 2 = drift (nightly CI)</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Plan symbols</h3>
+        <dl>
+          <dt>+</dt><dd>Create</dd>
+          <dt>~</dt><dd>Update in place</dd>
+          <dt>-/+</dt><dd><b>Destroy and recreate</b> — stop and read</dd>
+          <dt>-</dt><dd>Destroy</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Terraform state</h3>
+        <dl>
+          <dt>terraform state list · show ADDR</dt><dd>What's managed</dd>
+          <dt>terraform import ADDR ID</dt><dd>Adopt an existing resource</dd>
+          <dt>terraform state rm ADDR</dt><dd>Forget (does not delete)</dd>
+          <dt>terraform state mv A B</dt><dd>After renaming in code</dd>
+          <dt>Remote · locked · encrypted · versioned · per environment</dt><dd>The five rules</dd>
+        </dl>
+      </div>
+      <div class="sheet">
+        <h3>Ansible</h3>
+        <dl>
+          <dt>ansible all -m ping</dt><dd>Can I reach every host?</dd>
+          <dt>ansible-playbook p.yml --check --diff</dt><dd>Dry run with diffs</dd>
+          <dt>ansible-playbook p.yml --limit web-01</dt><dd>One host first, always</dd>
+          <dt>changed=0 on a second run</dt><dd>Proof of idempotency</dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- ================================================= observability -->
+    <h2 id="obs" class="display" style="font-size:var(--step-2);margin:2.6rem 0 1rem">PromQL &amp; alerting</h2>
+    <div class="term">
+      <div class="term__bar">the six queries that cover most days</div>
+<pre><i># requests per second by route</i>
+sum(rate(http_requests_total[5m])) by (route)
+
+<i># error percentage — the number that belongs in an alert</i>
+100 * sum(rate(http_requests_total{status=~"5.."}[5m]))
+    / sum(rate(http_requests_total[5m]))
+
+<i># p95 latency (never alert on averages)</i>
+histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, route))
+
+<i># saturation: memory used vs limit</i>
+container_memory_working_set_bytes / container_spec_memory_limit_bytes
+
+<i># is anything down?</i>
+min(up{job="notes-api"})
+
+<i># restarts in the last hour — a leading indicator</i>
+increase(kube_pod_container_status_restarts_total[1h]) &gt; 0
+
+<i># rules of thumb</i>
+<b>always wrap counters in rate()</b>
+<b>range ≥ 4 × scrape interval (15s scrape → [5m])</b>
+<b>every alert needs: a duration (for:), a severity, an impact line, a runbook link</b></pre>
+    </div>
+
+    <!-- ================================================= tables -->
+    <h2 id="tables" class="display" style="font-size:var(--step-2);margin:2.6rem 0 1rem">Reference tables</h2>
+
+    <div class="play-cols">
+      <div>
+        <h3 style="font-size:1.05rem;margin-bottom:.6rem">HTTP status codes that matter</h3>
+        <div class="table-scroll">
+          <table>
+            <tbody>
+              <tr><td><code>401</code></td><td>Not authenticated</td></tr>
+              <tr><td><code>403</code></td><td>Authenticated, not allowed</td></tr>
+              <tr><td><code>404</code></td><td>No such thing</td></tr>
+              <tr><td><code>429</code></td><td>Rate limited</td></tr>
+              <tr><td><code>500</code></td><td>Your code threw</td></tr>
+              <tr><td><code>502</code></td><td>App not answering the proxy</td></tr>
+              <tr><td><code>503</code></td><td>Unavailable / overloaded</td></tr>
+              <tr><td><code>504</code></td><td>App answered too slowly</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h3 style="font-size:1.05rem;margin-bottom:.6rem">Exit codes &amp; signals</h3>
+        <div class="table-scroll">
+          <table>
+            <tbody>
+              <tr><td><code>0</code></td><td>Clean exit (in a container: the main process finished)</td></tr>
+              <tr><td><code>1</code></td><td>Application error</td></tr>
+              <tr><td><code>126 / 127</code></td><td>Not executable / not found</td></tr>
+              <tr><td><code>137</code></td><td>SIGKILL — usually OOMKilled</td></tr>
+              <tr><td><code>143</code></td><td>SIGTERM — asked to stop</td></tr>
+              <tr><td>SIGTERM</td><td>"Finish up and exit" — handle this</td></tr>
+              <tr><td>SIGKILL</td><td>Cannot be handled; no cleanup</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="play-cols" style="margin-top:1.4rem">
+      <div>
+        <h3 style="font-size:1.05rem;margin-bottom:.6rem">Availability budgets</h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>SLO</th><th>Allowed per 30 days</th></tr></thead>
+            <tbody>
+              <tr><td>99%</td><td>≈ 7h 12m</td></tr>
+              <tr><td>99.9%</td><td>≈ 43m</td></tr>
+              <tr><td>99.95%</td><td>≈ 21m 30s</td></tr>
+              <tr><td>99.99%</td><td>≈ 4m 19s</td></tr>
+              <tr><td>99.999%</td><td>≈ 26s</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h3 style="font-size:1.05rem;margin-bottom:.6rem">Common ports</h3>
+        <div class="table-scroll">
+          <table>
+            <tbody>
+              <tr><td>22 / 53 / 80 / 443</td><td>SSH / DNS / HTTP / HTTPS</td></tr>
+              <tr><td>3306 / 5432 / 6379</td><td>MySQL / PostgreSQL / Redis</td></tr>
+              <tr><td>27017 / 9200</td><td>MongoDB / Elasticsearch</td></tr>
+              <tr><td>9090 / 9093 / 3000</td><td>Prometheus / Alertmanager / Grafana</td></tr>
+              <tr><td>6443 / 10250</td><td>Kubernetes API / kubelet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="takeaway" style="margin-top:2.4rem">
+      <span class="takeaway__k">the six rules behind all of it</span>
+      <ul>
+        <li>Small batches. A change nobody can review is a change nobody can roll back.</li>
+        <li>Build once, promote the same artifact. Config changes; bytes do not.</li>
+        <li>Know the undo command before you run the do command.</li>
+        <li>Alert on what users feel, never on what is merely measurable.</li>
+        <li>Anything done by hand twice belongs in code — and in Git.</li>
+        <li>Mitigate first, diagnose second.</li>
+      </ul>
+    </div>
+
+    <p class="mono" style="color:var(--ink-faint);text-align:center;margin-top:2rem">
+      <a href="index.html#chapters">back to the chapters</a> · <a href="games.html">go beat the arcade</a>
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="index.html">devops diary</a> · one-page reference</span>
+      <span>printable: use your browser's print view</span>
+      <span><a href="games.html#trainer">drill these in the terminal trainer</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/js/site.js"></script>
+</body>
+</html>

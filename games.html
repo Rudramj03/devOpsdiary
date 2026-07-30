@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>The Arcade — practise DevOps by playing · DevOps Diary</title>
+<meta name="description" content="Seven browser games that drill DevOps skills: order a CI/CD pipeline, type the right terminal command, sort containers from VMs, find the bug in a YAML manifest, survive a 3 a.m. incident, and blitz 41 interview questions.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="index.html#chapters">Chapters</a>
+      <a href="index.html#how">How it works</a>
+      <a href="games.html">Arcade</a>
+      <a href="cheatsheet.html">Cheat sheet</a>
+      <a href="index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="chapters/01-foundations.html">Start chapter 01</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="index.html">diary</a> / arcade</p>
+      <h1>The arcade</h1>
+      <p class="lede">Seven games, each drilling one thing beginners get wrong — in interviews and at 3 a.m. Nothing to install, nothing to sign up for, and every wrong answer comes with the reason.</p>
+      <div class="strip" style="margin-top:1.6rem">
+        <span class="strip__label">jump to</span>
+        <a class="chip" href="#pipeline">pipeline builder</a>
+        <a class="chip" href="#trainer">terminal trainer</a>
+        <a class="chip" href="#sorter">container or vm</a>
+        <a class="chip" href="#yaml">yaml doctor</a>
+        <a class="chip" href="#incident">incident room</a>
+        <a class="chip" href="#match">tool match</a>
+        <a class="chip" href="#blitz">interview blitz</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap" style="padding-bottom:var(--band-y)">
+
+    <!-- ============================================ 1. pipeline builder -->
+    <section class="game" id="pipeline">
+      <div class="game__head">
+        <div>
+          <p class="eyebrow"><b>game 01</b> <span>·</span> <span>chapters 05 &amp; 09</span></p>
+          <h2>Pipeline Builder</h2>
+          <p>A push just landed on <code>main</code>. Put the stages in the order a real deployment runs them. Tap a stage to place it in the next empty slot, tap it again to take it back — or drag, if you prefer.</p>
+        </div>
+        <p class="game__score">correct: <b data-pipeline-score>0</b>/8</p>
+      </div>
+      <div class="play-area play-cols">
+        <div>
+          <h3 class="mono" style="text-transform:uppercase;letter-spacing:.12em;color:var(--ink-faint);margin-bottom:.7rem">stages available</h3>
+          <div class="pieces" data-pipeline-tray></div>
+        </div>
+        <div>
+          <h3 class="mono" style="text-transform:uppercase;letter-spacing:.12em;color:var(--ink-faint);margin-bottom:.7rem">your pipeline</h3>
+          <div class="slots" data-pipeline-slots></div>
+        </div>
+      </div>
+      <div class="game__foot">
+        <button class="btn btn--primary btn--sm" type="button" data-pipeline-check>Run the pipeline</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-pipeline-reset>Reset</button>
+        <p class="game__msg" data-pipeline-msg></p>
+      </div>
+    </section>
+
+    <!-- ============================================ 2. terminal trainer -->
+    <section class="game" id="trainer">
+      <div class="game__head">
+        <div>
+          <p class="eyebrow"><b>game 02</b> <span>·</span> <span>chapters 02, 04, 06, 07</span></p>
+          <h2>Terminal Trainer</h2>
+          <p>You get the goal, you type the command. Flags can be in any order and short forms are accepted. Press <kbd>Enter</kbd> to submit, or ask for a hint if you're stuck.</p>
+        </div>
+        <p class="game__score">solved: <b data-trainer-score>0</b> · streak: <b data-trainer-streak>0</b></p>
+      </div>
+      <div class="play-area trainer">
+        <div class="trainer__task">
+          <span data-trainer-tag>task 1 of 30 · linux</span>
+          <p data-trainer-task>Loading…</p>
+        </div>
+        <label class="sr" for="trainer-input">Type the command</label>
+        <div class="prompt-line">
+          <input id="trainer-input" data-trainer-input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type the command and press Enter">
+        </div>
+        <p class="verdict" data-trainer-verdict></p>
+      </div>
+      <div class="game__foot">
+        <button class="btn btn--primary btn--sm" type="button" data-trainer-submit>Check</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-trainer-hint>Hint</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-trainer-skip>Show answer &amp; move on</button>
+      </div>
+    </section>
+
+    <!-- ============================================ 3. container or vm -->
+    <section class="game" id="sorter">
+      <div class="game__head">
+        <div>
+          <p class="eyebrow"><b>game 03</b> <span>·</span> <span>chapter 06</span></p>
+          <h2>Container or VM?</h2>
+          <p>Sixteen statements. Tap one to pick it up, then tap the bin it belongs in. This is the question almost every DevOps interview opens with.</p>
+        </div>
+        <p class="game__score">placed: <b data-sorter-score>0</b>/16</p>
+      </div>
+      <div class="play-area">
+        <div class="pieces" data-sorter-tray style="min-height:3rem"></div>
+        <div class="play-cols">
+          <div class="bin" data-bin="container">
+            <h4>containers</h4>
+            <div class="bin__items"></div>
+          </div>
+          <div class="bin" data-bin="vm">
+            <h4>virtual machines</h4>
+            <div class="bin__items"></div>
+          </div>
+        </div>
+      </div>
+      <div class="game__foot">
+        <button class="btn btn--primary btn--sm" type="button" data-sorter-check>Check my sorting</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-sorter-reset>Reset</button>
+        <p class="game__msg" data-sorter-msg></p>
+      </div>
+    </section>
+
+    <!-- ============================================ 4. yaml doctor -->
+    <section class="game" id="yaml">
+      <div class="game__head">
+        <div>
+          <p class="eyebrow"><b>game 04</b> <span>·</span> <span>chapters 05 &amp; 07</span></p>
+          <h2>YAML Doctor</h2>
+          <p>Each patient is a manifest that the cluster (or the CI runner) has rejected. Click the one line that is wrong. Indentation matters — read it like a machine would.</p>
+        </div>
+        <p class="game__score">patients cured: <b data-yaml-score>0</b>/5</p>
+      </div>
+      <div class="play-area">
+        <p class="mono" data-yaml-brief style="color:var(--ink-soft)"></p>
+        <div class="code-lines" data-yaml-code></div>
+        <p class="game__msg" data-yaml-msg></p>
+      </div>
+      <div class="game__foot">
+        <button class="btn btn--primary btn--sm" type="button" data-yaml-next hidden>Next patient →</button>
+      </div>
+    </section>
+
+    <!-- ============================================ 5. incident room -->
+    <section class="game" id="incident">
+      <div class="game__head">
+        <div>
+          <p class="eyebrow"><b>game 05</b> <span>·</span> <span>chapter 10</span></p>
+          <h2>Incident Room</h2>
+          <p>03:14. Checkout is failing for about a third of users and your phone is buzzing. Every action costs minutes. Close the incident quickly — without making it worse.</p>
+        </div>
+        <p class="game__score">clock: <b data-incident-clock>00:00</b></p>
+      </div>
+      <div class="play-area play-cols">
+        <div>
+          <div class="scenario">
+            <p class="scenario__clock" data-incident-stage>page received</p>
+            <p data-incident-text></p>
+            <div class="choices" data-incident-choices></div>
+          </div>
+        </div>
+        <div>
+          <h3 class="mono" style="text-transform:uppercase;letter-spacing:.12em;color:var(--ink-faint);margin-bottom:.7rem">incident channel</h3>
+          <div class="log-feed" data-incident-log></div>
+        </div>
+      </div>
+      <div class="game__foot">
+        <button class="btn btn--ghost btn--sm" type="button" data-incident-restart>Restart the night</button>
+      </div>
+    </section>
+
+    <!-- ============================================ 6. tool match -->
+    <section class="game" id="match">
+      <div class="game__head">
+        <div>
+          <p class="eyebrow"><b>game 06</b> <span>·</span> <span>all chapters</span></p>
+          <h2>Tool Match</h2>
+          <p>Eight tools, eight jobs, all face down. Find the pairs. Knowing which tool solves which problem is more useful than knowing any single tool deeply.</p>
+        </div>
+        <p class="game__score">pairs: <b data-match-score>0</b>/8 · flips: <b data-match-flips>0</b></p>
+      </div>
+      <div class="play-area">
+        <div class="match-grid" data-match-grid></div>
+        <p class="game__msg" data-match-msg></p>
+      </div>
+      <div class="game__foot">
+        <button class="btn btn--ghost btn--sm" type="button" data-match-reset>Shuffle and restart</button>
+      </div>
+    </section>
+
+    <!-- ============================================ 7. interview blitz -->
+    <section class="game" id="blitz">
+      <div class="game__head">
+        <div>
+          <p class="eyebrow"><b>game 07</b> <span>·</span> <span>all chapters</span></p>
+          <h2>Interview Blitz</h2>
+          <p>Forty-one questions from real first-round DevOps interviews, twenty seconds each. Wrong answers explain themselves, so a bad run is still a study session.</p>
+        </div>
+        <p class="game__score">score: <b data-blitz-score>0</b> · streak: <b data-blitz-streak>0</b> · <b data-blitz-timer>20</b>s</p>
+      </div>
+      <div class="play-area">
+        <div class="quiz" style="margin:0">
+          <p class="mono" data-blitz-count style="color:var(--ink-faint);margin-bottom:.6rem"></p>
+          <p class="quiz__q" data-blitz-q>Press start when you're ready.</p>
+          <div class="quiz__opts" data-blitz-opts></div>
+          <p class="quiz__why" data-blitz-why hidden></p>
+        </div>
+      </div>
+      <div class="game__foot">
+        <button class="btn btn--primary btn--sm" type="button" data-blitz-start>Start the blitz</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-blitz-next hidden>Next question →</button>
+      </div>
+    </section>
+
+    <p class="mono" style="color:var(--ink-faint);text-align:center;margin-top:2rem">
+      Stuck on something? Every game names the chapter it came from — go read it, then come back and beat it.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="index.html" style="margin-bottom:.8rem">
+          <span class="brand__mark" aria-hidden="true"></span>
+          <span>devops<em>diary</em></span>
+        </a>
+        <p style="color:var(--ink-soft);font-size:.95rem;max-width:34ch">A free, plain-language DevOps course written as a working logbook.</p>
+      </div>
+      <div>
+        <h4>Foundations</h4>
+        <ul>
+          <li><a href="chapters/01-foundations.html">01 · Foundations</a></li>
+          <li><a href="chapters/02-linux.html">02 · Linux &amp; shell</a></li>
+          <li><a href="chapters/03-networking.html">03 · Networking</a></li>
+          <li><a href="chapters/04-git.html">04 · Git</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Build &amp; ship</h4>
+        <ul>
+          <li><a href="chapters/05-ci.html">05 · CI</a></li>
+          <li><a href="chapters/06-docker.html">06 · Docker</a></li>
+          <li><a href="chapters/07-kubernetes.html">07 · Kubernetes</a></li>
+          <li><a href="chapters/08-iac.html">08 · IaC</a></li>
+          <li><a href="chapters/09-release.html">09 · Releasing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Run &amp; grow</h4>
+        <ul>
+          <li><a href="chapters/10-observability.html">10 · Observability</a></li>
+          <li><a href="chapters/11-devsecops.html">11 · DevSecOps</a></li>
+          <li><a href="chapters/12-career.html">12 · Career</a></li>
+          <li><a href="cheatsheet.html">Cheat sheet</a></li>
+          <li><a href="devopsdiary.apk" download>Get the app ↓</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <span>devops diary · written for people teaching themselves</span>
+      <span>scores live in this tab only</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/js/site.js"></script>
+<script src="assets/js/games.js"></script>
+</body>
+</html>

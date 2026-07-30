@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>06 · Containers and Docker — DevOps Diary</title>
+<meta name="description" content="Docker explained in easy language: containers vs VMs, images and layers, writing a Dockerfile, the build cache, volumes, networks, Compose, registries, multi-stage builds and debugging.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="07-kubernetes.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 06</p>
+      <p class="eyebrow"><b>chapter 06</b> <span>·</span> <span>~55 min</span> <span>·</span> <span>docker lab</span></p>
+      <h1>Containers and Docker</h1>
+      <p class="lede">A container is your application plus everything it needs to run, sealed into one package that behaves identically on your laptop, in CI and in production. This is the chapter where "works on my machine" stops being a phrase anyone has to say.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#why">The problem containers solve</a></li>
+        <li><a href="#vsvm">Containers vs virtual machines</a></li>
+        <li><a href="#images">Images, layers and tags</a></li>
+        <li><a href="#run">Running containers</a></li>
+        <li><a href="#dockerfile">Writing a Dockerfile</a></li>
+        <li><a href="#cache">The build cache</a></li>
+        <li><a href="#multistage">Multi-stage builds</a></li>
+        <li><a href="#data">Volumes: keeping data</a></li>
+        <li><a href="#net">Networks: containers talking</a></li>
+        <li><a href="#compose">Compose: the whole stack</a></li>
+        <li><a href="#registry">Registries</a></li>
+        <li><a href="#debug">Debugging containers</a></li>
+        <li><a href="#practice">Production practices</a></li>
+        <li><a href="#lab">Lab: containerise a real app</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="why"><span class="h2num">TOPIC 01</span>The problem containers solve</h2>
+      <p>Your app needs Node 20, a specific image library, three environment variables and a certain locale. Your laptop has all of that. The server has Node 18 and a different libc. The new joiner has a Mac with an ARM chip. Each environment is subtly different, and the differences surface as bugs that only appear somewhere you cannot debug.</p>
+      <p>The old fixes were a wiki page called "setting up your dev environment" (immediately out of date), or a configuration management tool trying to converge every machine to the same state (better, still fragile). Containers take a different approach: <b>stop trying to make environments match, and ship the environment with the app.</b></p>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A tiffin box. Instead of hoping the office kitchen has the right rice, the right spices and a working stove, you pack the finished meal and carry it. Wherever you open it, it is the same meal. A container is a tiffin box for software: the app, its runtime, its libraries and its default settings, sealed together.</p>
+      </div>
+
+      <h2 id="vsvm"><span class="h2num">TOPIC 02</span>Containers vs virtual machines</h2>
+      <p>This is the most common interview opener in the field, so be precise. A <b>virtual machine</b> virtualises hardware: each VM boots its own kernel and a full operating system. A <b>container</b> virtualises the operating system: it shares the host's kernel and is just isolated processes — isolated using Linux features called <em>namespaces</em> (what a process can see) and <em>cgroups</em> (how much it can use).</p>
+
+      <div class="term">
+        <div class="term__bar">the same three apps, two ways</div>
+<pre>   VIRTUAL MACHINES                    CONTAINERS
+ ┌─────┬─────┬─────┐               ┌─────┬─────┬─────┐
+ │ app │ app │ app │               │ app │ app │ app │
+ ├─────┼─────┼─────┤               ├─────┴─────┴─────┤
+ │ libs│ libs│ libs│               │      libs       │  (per image, small)
+ ├─────┼─────┼─────┤               ├─────────────────┤
+ │ OS  │ OS  │ OS  │  ← GBs each   │ container engine│
+ ├─────┴─────┴─────┤               ├─────────────────┤
+ │    hypervisor   │               │   host kernel   │  ← ONE kernel, shared
+ ├─────────────────┤               ├─────────────────┤
+ │    hardware     │               │    hardware     │
+ └─────────────────┘               └─────────────────┘
+   boot: 30s–2min                    start: &lt; 1 second
+   image: gigabytes                  image: tens of MB
+   isolation: strongest              isolation: strong, but shared kernel</pre>
+      </div>
+
+      <p>The trade-off in one line: containers are dramatically lighter and faster, VMs give a harder security boundary. Which is why you run many containers per VM in the cloud — and why untrusted, arbitrary third-party code often still gets a VM of its own.</p>
+      <div class="note">
+        <span class="note__k">practise this one</span>
+        <p>The arcade has a game just for this distinction — <a href="../games.html#sorter">Container or VM?</a>. Sixteen statements, two bins. Do it once now and the answer will be automatic in an interview.</p>
+      </div>
+
+      <h2 id="images"><span class="h2num">TOPIC 03</span>Images, layers and tags</h2>
+      <p>An <b>image</b> is a read-only template. A <b>container</b> is a running instance of it. One image, many containers.</p>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>The image is a recipe card; the container is tonight's dish. Every line you add to the card is a <b>layer</b>, stacked in order. Change the last line and only the last step is re-cooked. Change the first line and everything after it must be made again. That single fact is the whole of build-cache optimisation.</p>
+      </div>
+      <p>Layers are cached and shared: ten images built on <code>node:20-alpine</code> store that base once on disk. When a container runs, Docker adds a thin writable layer on top — and that layer is deleted with the container, which is why anything you want to keep must live in a volume.</p>
+      <p><b>Tags</b> are names for an image: <code>notes-api:v2</code>, <code>notes-api:a91f3c</code>, <code>postgres:16-alpine</code>. A tag is a movable label, not an identity — <code>:latest</code> in particular means "whatever was pushed most recently", which is why it has no place in a production deployment. Tag with the commit SHA and you always know exactly which line of code is running.</p>
+
+      <h2 id="run"><span class="h2num">TOPIC 04</span>Running containers</h2>
+      <div class="term">
+        <div class="term__bar">terminal · the commands you'll use daily</div>
+<pre><b>docker run hello-world</b>                  <i># pull + run, prove it works</i>
+<b>docker run -it --rm ubuntu bash</b>         <i># interactive shell, deleted on exit</i>
+<b>docker run -d -p 8080:80 --name web nginx</b>
+<i>#          │   │            └ a name you can type instead of a hash</i>
+<i>#          │   └ HOST port : CONTAINER port  (host side comes first)</i>
+<i>#          └ detached: run in the background</i>
+
+<b>docker ps</b>                               <i># running containers</i>
+<b>docker ps -a</b>                            <i># including stopped ones</i>
+<b>docker logs -f web</b>                      <i># follow its output</i>
+<b>docker exec -it web sh</b>                  <i># get a shell INSIDE a running container</i>
+<b>docker stop web &amp;&amp; docker rm web</b>        <i># SIGTERM, then remove</i>
+<b>docker images</b>                           <i># what is on disk</i>
+<b>docker stats</b>                            <i># live CPU/memory per container</i>
+<b>docker system df</b>                        <i># where has my disk gone?</i>
+<b>docker system prune -a</b>                  <i># reclaim it (careful: removes unused images)</i></pre>
+      </div>
+      <div class="note">
+        <span class="note__k">the port-mapping trap</span>
+        <p><code>-p 8080:80</code> is <b>host:container</b>, in that order. And inside the container your app must listen on <code>0.0.0.0</code>, not <code>127.0.0.1</code> — a container's localhost is its own, so binding to loopback makes it unreachable from outside no matter how you map ports (chapter 03, topic 02).</p>
+      </div>
+
+      <h2 id="dockerfile"><span class="h2num">TOPIC 05</span>Writing a Dockerfile</h2>
+      <div class="term">
+        <div class="term__bar">Dockerfile — a Node app, done properly</div>
+<pre>FROM node:20-alpine                 <i># small, pinned base. never :latest</i>
+
+<i># a non-root user: if the app is compromised, it is not root</i>
+RUN addgroup -S app &amp;&amp; adduser -S app -G app
+
+WORKDIR /app
+
+<i># dependencies FIRST — this is the cache trick, see next topic</i>
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+<i># then the source, which changes on every commit</i>
+COPY --chown=app:app . .
+
+ENV NODE_ENV=production
+ENV PORT=3000
+EXPOSE 3000                         <i># documentation; does not publish anything</i>
+
+USER app                            <i># drop privileges before running</i>
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
+  CMD wget -qO- http://localhost:3000/health || exit 1
+
+CMD ["node", "server.js"]           <i># exec form: your app becomes PID 1 and</i>
+                                    <i># receives SIGTERM directly (chapter 02)</i></pre>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Instruction</th><th>What it does</th><th>Watch out for</th></tr></thead>
+          <tbody>
+            <tr><td><code>FROM</code></td><td>The base image</td><td>Pin the version; prefer <code>-alpine</code> or <code>-slim</code></td></tr>
+            <tr><td><code>RUN</code></td><td>Runs a command at build time, creating a layer</td><td>Chain related commands with <code>&amp;&amp;</code> to avoid layer sprawl</td></tr>
+            <tr><td><code>COPY</code></td><td>Copies files in from the build context</td><td>Order matters for caching; use <code>.dockerignore</code></td></tr>
+            <tr><td><code>WORKDIR</code></td><td>Sets the directory for later instructions</td><td>Use it instead of <code>RUN cd</code>, which does not persist</td></tr>
+            <tr><td><code>ENV</code></td><td>Environment variable baked into the image</td><td>Never put secrets here — they are visible in the image</td></tr>
+            <tr><td><code>CMD</code></td><td>Default command, overridable at run time</td><td>Use the JSON/exec form so signals reach your process</td></tr>
+            <tr><td><code>ENTRYPOINT</code></td><td>The fixed program; <code>CMD</code> supplies its arguments</td><td>Use for wrapper scripts and CLI-style images</td></tr>
+            <tr><td><code>ARG</code></td><td>Build-time variable</td><td>Visible in build history — also not for secrets</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">.dockerignore — as important as the Dockerfile</div>
+<pre>node_modules
+.git
+.env
+*.log
+dist
+coverage
+Dockerfile
+README.md</pre>
+      </div>
+      <p>Without this file, <code>COPY . .</code> ships your local <code>node_modules</code> (built for the wrong platform), your entire Git history, and possibly a <code>.env</code> full of credentials. It also makes the build context huge, so every build starts by uploading hundreds of megabytes to the daemon.</p>
+
+      <h2 id="cache"><span class="h2num">TOPIC 06</span>The build cache</h2>
+      <p>Docker caches each layer. On rebuild, it reuses a layer if that instruction and its inputs are unchanged — and <b>once one layer misses, every layer after it is rebuilt.</b> So order your Dockerfile from least-changing to most-changing.</p>
+
+      <div class="term">
+        <div class="term__bar">the same app, two orderings</div>
+<pre><i># ✗ SLOW — source copied before install</i>
+COPY . .                 <i># any code change invalidates this layer…</i>
+RUN npm ci               <i># …so dependencies reinstall every single time (~90s)</i>
+
+<i># ✓ FAST — manifest first</i>
+COPY package*.json ./    <i># changes only when dependencies change</i>
+RUN npm ci               <i># CACHED on almost every build</i>
+COPY . .                 <i># cheap layer, changes constantly</i></pre>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">terminal · watch the cache work</div>
+<pre><b>docker build -t notes-api:v1 .</b>
+<i>=&gt; [2/5] COPY package*.json ./     CACHED</i>
+<i>=&gt; [3/5] RUN npm ci                CACHED   ← 90s saved</i>
+<i>=&gt; [4/5] COPY . .                  0.2s</i>
+
+<b>docker build --no-cache -t notes-api:v1 .</b>   <i># force a cold build to compare</i>
+<b>docker history notes-api:v1</b>                 <i># size of every layer — find the fat</i></pre>
+      </div>
+      <p>This is the highest-value five minutes of work in most pipelines: a team with an inverted Dockerfile is paying ninety seconds on every commit, several times a day, for nothing.</p>
+
+      <h2 id="multistage"><span class="h2num">TOPIC 07</span>Multi-stage builds</h2>
+      <p>Building often needs a compiler, dev dependencies and build tools. Running needs none of them. A multi-stage build uses one stage to build and a clean stage to ship, copying only the finished artifact across.</p>
+
+      <div class="term">
+        <div class="term__bar">Dockerfile — 1.1 GB becomes 90 MB</div>
+<pre><i># ---------- stage 1: build ----------</i>
+FROM node:20 AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci                      <i># includes devDependencies</i>
+COPY . .
+RUN npm run build               <i># produces /app/dist</i>
+
+<i># ---------- stage 2: run ----------</i>
+FROM node:20-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package*.json ./
+RUN npm ci --omit=dev &amp;&amp; npm cache clean --force
+COPY --from=build /app/dist ./dist    <i># ONLY the built output crosses over</i>
+USER node
+EXPOSE 3000
+CMD ["node", "dist/server.js"]</pre>
+      </div>
+      <p>Three wins at once: smaller images (faster pulls, faster deploys, cheaper storage), a smaller attack surface (no compilers or package managers to exploit), and no accidental leakage of build-time secrets into the final image. For compiled languages the effect is even more dramatic — a Go binary can ship in a <code>scratch</code> or <code>distroless</code> image of a few megabytes.</p>
+
+      <h2 id="data"><span class="h2num">TOPIC 08</span>Volumes: keeping data</h2>
+      <p>Containers are <b>ephemeral</b>: delete one and its writable layer goes with it. That is a feature — it is what makes them reliably reproducible — but it means anything that must survive has to live outside.</p>
+      <div class="term">
+        <div class="term__bar">terminal · volumes and bind mounts</div>
+<pre><i># named volume: Docker manages it, ideal for databases</i>
+<b>docker volume create pgdata</b>
+<b>docker run -d --name db -v pgdata:/var/lib/postgresql/data \
+  -e POSTGRES_PASSWORD=secret postgres:16</b>
+
+<i># bind mount: a host folder, ideal for local development</i>
+<b>docker run -d -p 3000:3000 -v "$PWD:/app" -w /app node:20 npm run dev</b>
+<i># ↑ edit files on your laptop, the container sees them instantly</i>
+
+<b>docker volume ls</b>
+<b>docker volume inspect pgdata</b>
+<b>docker volume rm pgdata</b>          <i># this deletes the data. no undo.</i></pre>
+      </div>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A container is a hotel room: you can rearrange it freely, and housekeeping resets everything when you check out. A volume is the locker in the lobby — outside the room, still there for the next guest. Anyone who has lost a development database to a <code>docker rm</code> learns the distinction permanently in one afternoon.</p>
+      </div>
+
+      <h2 id="net"><span class="h2num">TOPIC 09</span>Networks: containers talking</h2>
+      <p>On a user-defined bridge network, containers reach each other <b>by container name</b> — Docker runs a small DNS server for you. That is the piece that makes multi-container apps pleasant.</p>
+      <div class="term">
+        <div class="term__bar">terminal · name-based networking</div>
+<pre><b>docker network create appnet</b>
+<b>docker run -d --name db --network appnet -e POSTGRES_PASSWORD=secret postgres:16</b>
+<b>docker run -d --name api --network appnet -p 3000:3000 \
+  -e DATABASE_URL=postgres://postgres:secret@db:5432/postgres notes-api:v1</b>
+<i>#                                                    ↑ "db" is the container name</i>
+
+<b>docker exec -it api sh -c 'nc -zv db 5432'</b>     <i># prove they can talk</i>
+<b>docker network inspect appnet</b></pre>
+      </div>
+      <p>Note what did <em>not</em> happen: the database has no <code>-p</code> flag, so it is not published to your host at all. It is reachable only by containers on <code>appnet</code>. That is the containerised version of the firewall tiering from chapter 03 — and the habit to keep.</p>
+
+      <h2 id="compose"><span class="h2num">TOPIC 10</span>Compose: the whole stack in one file</h2>
+      <p>Typing five <code>docker run</code> commands in the right order does not scale. <b>Docker Compose</b> declares the whole stack in one file, and <code>docker compose up</code> creates the network, the volumes and the containers.</p>
+
+      <div class="term">
+        <div class="term__bar">compose.yaml</div>
+<pre>services:
+  api:
+    build: .                       <i># build from the Dockerfile here</i>
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgres://postgres:secret@db:5432/app
+      REDIS_URL: redis://cache:6379
+    depends_on:
+      db:
+        condition: service_healthy  <i># wait for READY, not just "started"</i>
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: app
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+
+  cache:
+    image: redis:7-alpine
+
+volumes:
+  pgdata:</pre>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">terminal · compose</div>
+<pre><b>docker compose up -d</b>            <i># build if needed, start everything</i>
+<b>docker compose ps</b>
+<b>docker compose logs -f api</b>      <i># logs of one service</i>
+<b>docker compose exec api sh</b>
+<b>docker compose down</b>             <i># stop and remove containers + network</i>
+<b>docker compose down -v</b>          <i># …and delete the volumes (data gone)</i>
+<b>docker compose up -d --build</b>    <i># rebuild after changing the Dockerfile</i></pre>
+      </div>
+      <p>Compose is the best onboarding tool in existence: a new joiner clones the repo, runs one command, and has the full stack — app, database, cache — running in two minutes. It is also excellent for integration tests in CI. What it is not is a production orchestrator across many machines; that is chapter 07.</p>
+
+      <h2 id="registry"><span class="h2num">TOPIC 11</span>Registries</h2>
+      <p>A <b>registry</b> stores images. Docker Hub is the public default; GitHub Container Registry (<code>ghcr.io</code>), GitLab's registry, AWS ECR, Google Artifact Registry and Azure ACR are the common private ones. Your pipeline builds an image, pushes it to a registry, and your deploy target pulls it from there.</p>
+      <div class="term">
+        <div class="term__bar">terminal · push and pull</div>
+<pre><b>docker login ghcr.io -u YOUR_USER --password-stdin &lt; token.txt</b>
+<b>docker build -t ghcr.io/your-user/notes-api:a91f3c .</b>
+<b>docker push ghcr.io/your-user/notes-api:a91f3c</b>
+<b>docker pull ghcr.io/your-user/notes-api:a91f3c</b>
+
+<i># tag the same image twice: an immutable SHA tag plus a moving one</i>
+<b>docker tag ghcr.io/your-user/notes-api:a91f3c ghcr.io/your-user/notes-api:v2</b></pre>
+      </div>
+      <div class="note">
+        <span class="note__k">tagging convention that saves incidents</span>
+        <p>Always push an immutable tag (the commit SHA, or a digest) and deploy <em>that</em>. Human-friendly tags like <code>v2</code> or <code>staging</code> are for people; machines should reference something that can never point at different bytes tomorrow. This is what makes "which code is running in production?" a one-command question.</p>
+      </div>
+
+      <h2 id="debug"><span class="h2num">TOPIC 12</span>Debugging containers</h2>
+      <div class="term">
+        <div class="term__bar">terminal · the routine, in order</div>
+<pre><b>docker ps -a</b>                    <i># status + exit code. 0 = clean exit,</i>
+                                <i># 137 = SIGKILL/OOM, 1 = app error</i>
+<b>docker logs --tail 100 api</b>      <i># what did it say before dying?</i>
+<b>docker inspect api | less</b>       <i># the full truth: env, mounts, network, cmd</i>
+<b>docker exec -it api sh</b>          <i># poke around inside (if it is still running)</i>
+
+<i># it exits instantly and you cannot exec in: override the entrypoint</i>
+<b>docker run -it --rm --entrypoint sh notes-api:v1</b>
+<i># then run your CMD by hand and read the real error</i>
+
+<b>docker stats api</b>                <i># is it being throttled or starved?</i>
+<b>docker diff api</b>                 <i># what has it written to its writable layer?</i></pre>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Symptom</th><th>Usual cause</th></tr></thead>
+          <tbody>
+            <tr><td>Exits immediately, code 0</td><td>The main process finished — a foreground command was needed, not a background one</td></tr>
+            <tr><td>Exit code 137</td><td>Killed: out of memory, or a <code>docker stop</code> that timed out into SIGKILL</td></tr>
+            <tr><td>Port mapped but nothing answers</td><td>App bound to <code>127.0.0.1</code> inside the container instead of <code>0.0.0.0</code></td></tr>
+            <tr><td>"connection refused" to another service</td><td>Not on the same user-defined network, or the wrong container name</td></tr>
+            <tr><td>Works locally, fails in CI</td><td>Files present on your laptop but excluded by <code>.dockerignore</code> — or a platform difference (ARM vs x86)</td></tr>
+            <tr><td>Data disappeared after redeploy</td><td>Written into the container instead of a volume</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="practice"><span class="h2num">TOPIC 13</span>Production practices</h2>
+      <ul>
+        <li><b>One concern per container.</b> App in one, database in another. It makes scaling, restarting and reasoning independent.</li>
+        <li><b>Run as a non-root user.</b> Two lines in the Dockerfile; removes an entire escalation path.</li>
+        <li><b>Pin base images</b> and rebuild regularly to pick up security patches. Pinning without rebuilding is just old software with extra steps.</li>
+        <li><b>Log to stdout/stderr.</b> Do not write log files inside a container — let the platform collect the stream (chapter 10).</li>
+        <li><b>Configure by environment variables</b>, never by baking config into the image. One image, many environments.</li>
+        <li><b>Handle SIGTERM.</b> Finish in-flight requests, then exit. Otherwise every deploy drops user requests.</li>
+        <li><b>Set memory and CPU limits</b> so one container cannot starve its neighbours.</li>
+        <li><b>Scan images</b> in CI: <code>trivy image notes-api:v1</code> (chapter 11).</li>
+      </ul>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>Container = isolated process sharing the host kernel. VM = its own kernel. Container start &lt; 1s; VM boot 30s+.</li>
+          <li>Image = template (recipe), container = running instance (the dish). Layers cache in order.</li>
+          <li>Copy dependency manifests before source code, or you rebuild dependencies on every commit.</li>
+          <li>Multi-stage builds ship the artifact without the toolchain: smaller and safer.</li>
+          <li>Nothing inside a container survives it — data belongs in volumes.</li>
+          <li>On a user-defined network, containers find each other by name. Don't publish databases to the host.</li>
+          <li>Deploy immutable tags (commit SHA), never <code>:latest</code>.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>Containerise a real app, then break it</h2>
+      <div class="lab">
+        <span class="lab__k">55 minutes · Docker Desktop or Docker Engine</span>
+        <h4>From Dockerfile to a two-service stack</h4>
+        <ol>
+          <li>Take any small web app (or generate one — a five-line Express or Flask app with a <code>/health</code> route is plenty). Add a <code>.dockerignore</code> first.</li>
+          <li>Write the Dockerfile from topic 05: pinned base, dependencies before source, non-root user, exec-form <code>CMD</code>. Build it: <code>docker build -t notes-api:v1 .</code></li>
+          <li>Run it: <code>docker run -d -p 8080:3000 --name api notes-api:v1</code>, then <code>curl localhost:8080/health</code>.</li>
+          <li><b>Measure the cache:</b> change one line of source and rebuild. Time it. Now move <code>COPY . .</code> above <code>RUN npm ci</code> and rebuild again. Note both times — the gap is the lesson.</li>
+          <li><b>Break the bind:</b> make the app listen on <code>127.0.0.1</code>, rebuild, run with the same port mapping, and watch <code>curl</code> fail even though <code>docker ps</code> looks perfectly healthy. Fix it back to <code>0.0.0.0</code>.</li>
+          <li><b>Shrink it:</b> convert to a multi-stage build. Compare with <code>docker images</code> and <code>docker history</code>. Report the before/after size to yourself out loud — this is a portfolio line.</li>
+          <li><b>Add a database:</b> write the <code>compose.yaml</code> from topic 10 with Postgres and a healthcheck. <code>docker compose up -d</code>. Confirm the API talks to <code>db</code> by name.</li>
+          <li><b>Prove the volume works:</b> write a row, <code>docker compose down</code>, <code>up -d</code> again, and read it back. Then run <code>down -v</code> and watch it vanish. Now you will never confuse the two flags.</li>
+          <li><b>Stretch:</b> add a step to the chapter 05 pipeline that builds this image and pushes it to <code>ghcr.io</code> tagged with <code>${{ github.sha }}</code>.</li>
+        </ol>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">A Dockerfile has <code>COPY . .</code> immediately before <code>RUN npm ci</code>. What is the consequence?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Any source change invalidates the cache, so dependencies are reinstalled on every build</span></button>
+          <button class="opt" type="button"><span>The image will not build at all</span></button>
+          <button class="opt" type="button"><span>Dependencies are installed twice</span></button>
+          <button class="opt" type="button"><span>The container will run as root</span></button>
+        </div>
+        <p class="quiz__why">Layer caching is sequential: a miss on <code>COPY . .</code> forces every later layer to rebuild, including the expensive install. Copy <code>package*.json</code> first, install, <em>then</em> copy the source — that ordering alone often cuts a build from two minutes to fifteen seconds.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q"><code>docker ps</code> shows your container up and the port mapped as <code>0.0.0.0:8080-&gt;3000/tcp</code>, but <code>curl localhost:8080</code> is refused. Most likely cause?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Inside the container the app is listening on 127.0.0.1 instead of 0.0.0.0</span></button>
+          <button class="opt" type="button"><span>The image was built for the wrong architecture</span></button>
+          <button class="opt" type="button"><span>You need to create a volume</span></button>
+          <button class="opt" type="button"><span>Port 8080 is reserved by Docker</span></button>
+        </div>
+        <p class="quiz__why">A container has its own loopback interface. Binding to <code>127.0.0.1</code> means "only reachable from inside this container", so the port mapping delivers traffic to an address nothing is listening on. Confirm from inside with <code>docker exec -it api sh -c 'netstat -ltn'</code> and bind to <code>0.0.0.0</code>.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Why is deploying <code>myapp:latest</code> to production a bad idea?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>The tag is mutable, so you cannot tell which code is running or reliably roll back to a known build</span></button>
+          <button class="opt" type="button"><span><code>latest</code> images are always larger</span></button>
+          <button class="opt" type="button"><span>Docker rate-limits the <code>latest</code> tag</span></button>
+          <button class="opt" type="button"><span>It only works on Docker Hub</span></button>
+        </div>
+        <p class="quiz__why"><code>latest</code> is just a label that anyone can move. Two nodes pulling "the same" tag hours apart can run different code, and a rollback has nothing specific to roll back to. Tag with the commit SHA or deploy by digest, so a running container is always traceable to an exact line of code.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="06">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="05-ci.html"><small>previous</small>← 05 · Continuous integration</a>
+        <a href="07-kubernetes.html"><small>next chapter</small>07 · Kubernetes, explained slowly →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 06 of 12</span>
+      <span><a href="../games.html#sorter">play: container or vm?</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

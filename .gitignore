@@ -1,0 +1,16 @@
+# Android signing key — SECRET, never commit. It lives in ~/keys/ (see
+# android/README-apk.md); this rule is defence in depth in case a copy is ever
+# made inside the repo, which is also the nginx web root.
+*.keystore
+*.jks
+
+# The built APK. Regenerate with `KS_PASS=... android/build.sh`, which also
+# copies it here for the footer download link. Same call rasoi makes for
+# public/rasoi.apk — it is a build artifact, not source.
+/devopsdiary.apk
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+*~

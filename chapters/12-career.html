@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>12 · Portfolio, interviews and what comes next — DevOps Diary</title>
+<meta name="description" content="Four DevOps portfolio projects worth putting on a CV, how to write them up, the questions interviewers actually ask, a free home lab, honest advice on certifications, and what to learn next.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="../games.html">Play the arcade</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 12</p>
+      <p class="eyebrow"><b>chapter 12</b> <span>·</span> <span>~35 min</span> <span>·</span> <span>the last one</span></p>
+      <h1>Portfolio, interviews and what comes next</h1>
+      <p class="lede">Eleven chapters of knowledge is worth very little until someone can see it working. This chapter turns what you have learned into four projects, a set of stories you can tell under pressure, and a habit that keeps you learning after the diary ends.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#truth">What actually gets you hired</a></li>
+        <li><a href="#p1">Project 1: the full pipeline</a></li>
+        <li><a href="#p2">Project 2: infrastructure as code</a></li>
+        <li><a href="#p3">Project 3: observability stack</a></li>
+        <li><a href="#p4">Project 4: the incident writeup</a></li>
+        <li><a href="#readme">Writing the README</a></li>
+        <li><a href="#lab">The free home lab</a></li>
+        <li><a href="#interview">The interview</a></li>
+        <li><a href="#questions">Questions and how to answer</a></li>
+        <li><a href="#certs">Certifications, honestly</a></li>
+        <li><a href="#next">What to learn next</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="truth"><span class="h2num">TOPIC 01</span>What actually gets you hired</h2>
+      <p>Hiring managers for DevOps roles are trying to answer one question: <em>can this person be trusted with production?</em> Everything on your CV is evidence for or against that. Ranked by how much it moves the needle:</p>
+      <ol>
+        <li><b>A project you built and can explain in depth</b>, including what broke and how you found it. This is far and away the strongest signal.</li>
+        <li><b>A story about a failure.</b> "The cache invalidation was wrong, here is how I noticed and what I changed" tells them more than any success story.</li>
+        <li><b>Fluency in the fundamentals.</b> Linux, networking, Git. Interviewers probe these because tools change and fundamentals do not.</li>
+        <li><b>Clear writing.</b> Half of this job is a good pull-request description, a runbook, a postmortem. Your README is a work sample.</li>
+        <li><b>Certifications.</b> Useful for getting past a filter, rarely decisive in the conversation.</li>
+      </ol>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Hiring a driver. A licence proves you passed a test once. What you actually want to know is how they handle a monsoon at night on a road with no lane markings. The projects below are your monsoon: they exist so you can say "here is what happened when it went wrong, and here is what I did".</p>
+      </div>
+
+      <h2 id="p1"><span class="h2num">PROJECT 01</span>The full pipeline</h2>
+      <div class="lab">
+        <span class="lab__k">chapters 04–07, 09 · a weekend</span>
+        <h4>Commit to running container, with nothing done by hand</h4>
+        <ul>
+          <li>A small app with a <code>/health</code> endpoint and real tests (chapter 05).</li>
+          <li>CI on every pull request: lint, unit tests, integration tests against a real database service, all in parallel with caching. Under five minutes.</li>
+          <li>A multi-stage Dockerfile producing a small non-root image, tagged with the commit SHA and pushed to a registry (chapter 06).</li>
+          <li>Deploy to a local Kubernetes cluster with probes, resource limits and a ConfigMap (chapter 07).</li>
+          <li>Branch protection so nothing merges red (chapter 04).</li>
+          <li><b>The part that impresses:</b> a short section in the README titled "how I roll this back", with the command and a screenshot of having done it.</li>
+        </ul>
+        <p style="margin-top:.7rem"><b>The numbers to record:</b> pipeline duration before and after caching; image size before and after multi-stage; time to roll back a bad deploy.</p>
+      </div>
+
+      <h2 id="p2"><span class="h2num">PROJECT 02</span>Infrastructure as code</h2>
+      <div class="lab">
+        <span class="lab__k">chapter 08 · one or two evenings</span>
+        <h4>An environment that can be destroyed and rebuilt identically</h4>
+        <ul>
+          <li>Terraform for a small but real stack: network, one or two servers or a container service, a security group, DNS.</li>
+          <li>Modules called by a <code>staging/</code> and a <code>prod/</code> environment with different sizes — the same code, different numbers.</li>
+          <li>Remote state with locking, and the reasoning written down in the README.</li>
+          <li>Ansible (or cloud-init) to configure what Terraform created, demonstrably idempotent — show a second run reporting <code>changed=0</code>.</li>
+          <li>A CI job that runs <code>fmt -check</code>, <code>validate</code>, <code>plan</code> on pull requests and posts the plan.</li>
+          <li><b>The part that impresses:</b> a documented drift exercise — you changed something by hand, the nightly plan detected it, and you reconciled it in code.</li>
+        </ul>
+        <p style="margin-top:.7rem">If you use a cloud free tier, put a <code>destroy</code> reminder in your calendar and say in the README that you did. Cost-awareness reads as maturity.</p>
+      </div>
+
+      <h2 id="p3"><span class="h2num">PROJECT 03</span>The observability stack</h2>
+      <div class="lab">
+        <span class="lab__k">chapter 10 · one evening</span>
+        <h4>Prove you would notice before your users do</h4>
+        <ul>
+          <li>Your app exposing <code>/metrics</code>: a request counter with labels and a latency histogram.</li>
+          <li>Prometheus scraping it, Grafana showing exactly four panels — the golden signals.</li>
+          <li>Structured JSON logs with a trace ID, queryable in Loki.</li>
+          <li>One alert rule with a <code>for:</code> duration, a severity label and a runbook link.</li>
+          <li>A written SLO: one sentence defining the SLI, a target, and the monthly error budget in minutes.</li>
+          <li><b>The part that impresses:</b> a screenshot of the alert firing because you broke the app on purpose, next to the graph showing the moment it recovered.</li>
+        </ul>
+      </div>
+
+      <h2 id="p4"><span class="h2num">PROJECT 04</span>The incident writeup</h2>
+      <div class="lab">
+        <span class="lab__k">chapters 10–11 · two hours, and the highest value per hour of the four</span>
+        <h4>A postmortem for something you broke deliberately</h4>
+        <p>Almost nobody applying for a junior role brings one of these, and it demonstrates the exact judgement the job requires. Break your own project in a realistic way — deploy a version that exhausts the database connection pool, or set a memory limit that triggers OOM kills under load — and then write it up honestly.</p>
+        <ul>
+          <li><b>Impact:</b> what failed, for how long, measured — not "the site was slow" but "38% of requests to /checkout returned 500 for 11 minutes".</li>
+          <li><b>Timeline:</b> timestamps from alert to mitigation to resolution, including the wrong turns.</li>
+          <li><b>Detection:</b> how you found out, and how long it took. Then: what would have made that faster?</li>
+          <li><b>Contributing factors:</b> plural, and systemic. No names.</li>
+          <li><b>Action items:</b> three, each with an owner and a date, at least one of which you then actually implement — and link the commit.</li>
+        </ul>
+        <p style="margin-top:.7rem">Bring this to an interview and you will spend twenty minutes discussing it rather than answering trivia. That is a very good trade.</p>
+      </div>
+
+      <h2 id="readme"><span class="h2num">TOPIC 06</span>Writing the README</h2>
+      <p>Most portfolio projects fail not because the work is weak but because nobody can tell what was done. A reviewer gives you ninety seconds. Structure for that.</p>
+      <div class="term">
+        <div class="term__bar">README.md — the shape that gets read</div>
+<pre># Notes API — CI/CD and Kubernetes deployment
+
+One paragraph: what this is, and what problem the setup solves.
+
+## Architecture
+A diagram or a plain ASCII sketch. Show the flow: commit → CI → registry
+→ cluster → ingress → users.
+
+## What I built
+- CI on every PR: lint, unit, integration (real Postgres), 4m10s → 1m05s
+  after dependency caching
+- Multi-stage image: 1.1 GB → 94 MB, runs as non-root
+- Rolling deploys with readiness probes; zero-downtime verified with a
+  load generator during a rollout
+- Rollback: `kubectl rollout undo` — measured at 34 seconds
+
+## Decisions and trade-offs
+Why Kustomize instead of Helm here. Why a managed database rather than
+a StatefulSet. What I would do differently at 100x the traffic.
+
+## How to run it locally
+Three commands. Tested from a clean clone.
+
+## What broke while building it
+Two or three real problems, and how I diagnosed each one.</pre>
+      </div>
+      <p>Those last two sections are the ones experienced engineers read first. "Decisions and trade-offs" shows you can reason about cost and complexity rather than following a tutorial; "what broke" shows you can debug. Numbers throughout — every "faster" and "smaller" should carry a figure.</p>
+
+      <h2 id="lab"><span class="h2num">TOPIC 07</span>The free home lab</h2>
+      <p>You do not need a cloud budget to practise any of this.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>You want</th><th>Free option</th></tr></thead>
+          <tbody>
+            <tr><td>Linux servers</td><td>Multipass, VirtualBox, or a few containers with SSH</td></tr>
+            <tr><td>A Kubernetes cluster</td><td><code>kind</code> (multi-node from one YAML), minikube, or k3s on an old laptop</td></tr>
+            <tr><td>CI/CD</td><td>GitHub Actions or GitLab CI free tier — generous for personal projects</td></tr>
+            <tr><td>Container registry</td><td>GitHub Container Registry, free for public images</td></tr>
+            <tr><td>Monitoring</td><td>Prometheus + Grafana + Loki in Compose</td></tr>
+            <tr><td>A public URL for a demo</td><td>A small always-free cloud instance, or a tunnel like cloudflared</td></tr>
+            <tr><td>Cloud practice</td><td>AWS/GCP/Azure free tiers — set a budget alert on day one, before anything else</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">
+        <span class="note__k">the one that catches everyone</span>
+        <p>Set a billing alert and a hard budget the moment you open a cloud account, then destroy resources when you finish for the day (<code>terraform destroy</code> exists for this). The classic story is a load balancer left running for a month. Being the person who mentions cost unprompted in an interview is a genuine advantage.</p>
+      </div>
+
+      <h2 id="interview"><span class="h2num">TOPIC 08</span>The interview</h2>
+      <p>A typical DevOps loop has four shapes. Prepare for each differently:</p>
+      <dl>
+        <dt>Fundamentals screen</dt>
+        <dd>Rapid Linux, networking, Git and container questions. This is what <a href="../games.html#blitz">Interview Blitz</a> and <a href="../games.html#trainer">Terminal Trainer</a> in the arcade are for — get to a point where the answers are automatic.</dd>
+        <dt>Troubleshooting / live debugging</dt>
+        <dd>"A service returns 502. Walk me through it." They are assessing method, not luck. Use the chapter-03 ladder out loud: name resolution, reachability, port, TLS, HTTP, logs. Say what you would check and what each result would rule out. Thinking aloud <em>is</em> the answer.</dd>
+        <dt>System design</dt>
+        <dd>"Design the deployment for a service with 10,000 requests per second." Start with questions — traffic shape, latency requirements, statefulness, budget. Then the pipeline, the release strategy, the observability, and the failure modes. Mentioning rollback and monitoring unprompted marks you out immediately.</dd>
+        <dt>Behavioural</dt>
+        <dd>"Tell me about a time something broke." Have three stories ready, each with situation, what you did, the outcome, and what you changed afterwards. Project 04 gives you one for free.</dd>
+      </dl>
+      <p>Two habits that improve every answer: say "I don't know, here is how I would find out" instead of guessing, and give a number wherever you can. And ask them questions — how often they deploy, how on-call works, what their last incident was. Their answers tell you whether the job is what the advert claimed.</p>
+
+      <h2 id="questions"><span class="h2num">TOPIC 09</span>Questions, and what a good answer contains</h2>
+      <ul>
+        <li><b>"What is DevOps?"</b> — Shared ownership plus automation, aimed at shortening idea → users and failure → fix. Not a tool, not a title. (Chapter 01.)</li>
+        <li><b>"Containers vs VMs?"</b> — Shared kernel versus own kernel; seconds versus minutes; megabytes versus gigabytes; and name the security trade-off. (Chapter 06.)</li>
+        <li><b>"A pod is CrashLoopBackOff. What do you do?"</b> — <code>describe</code> for Events, <code>logs --previous</code> for the dead instance, check config and env, check limits for OOM. Say the order. (Chapter 07.)</li>
+        <li><b>"How do you deploy without downtime?"</b> — Rolling with readiness probes and <code>maxUnavailable: 0</code>; canary for risk; blue-green for instant rollback; backwards-compatible migrations throughout. (Chapters 07, 09.)</li>
+        <li><b>"How do you handle secrets?"</b> — Never in Git or images; a secret store; injected at runtime; per environment; rotated; short-lived via OIDC where possible. (Chapter 11.)</li>
+        <li><b>"What would you alert on?"</b> — User-visible symptoms with a duration and a runbook, not CPU. Mention SLOs and error budgets. (Chapter 10.)</li>
+        <li><b>"Terraform state — why does it matter?"</b> — It maps code to real resources; remote, locked, encrypted, versioned, one per environment; without it Terraform duplicates everything. (Chapter 08.)</li>
+        <li><b>"Merge or rebase?"</b> — Rebase your own branch for a clean review; merge shared branches; never rebase what others have pulled. (Chapter 04.)</li>
+        <li><b>"When would you <em>not</em> use Kubernetes?"</b> — A static site, a single small service, a team without the capacity to operate it. Naming the limits of your favourite tool builds more trust than praising it. (Chapter 07.)</li>
+        <li><b>"How would you improve a legacy manual deploy?"</b> — Write the steps down as a runbook, script the runbook, then automate the script, then add a gate. Nobody can automate what is not written down. (Chapters 02, 05.)</li>
+      </ul>
+
+      <h2 id="certs"><span class="h2num">TOPIC 10</span>Certifications, honestly</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Certification</th><th>Worth it when</th></tr></thead>
+          <tbody>
+            <tr><td><b>CKA</b> (Certified Kubernetes Administrator)</td><td>You want a hands-on credential — it is a practical, terminal-based exam, so preparing for it genuinely builds skill</td></tr>
+            <tr><td><b>AWS / Azure / GCP associate-level</b></td><td>You are targeting a cloud-heavy role, or applying somewhere that filters on it</td></tr>
+            <tr><td><b>Terraform Associate</b></td><td>Cheap, quick, and forces you to read the docs properly</td></tr>
+            <tr><td><b>Linux Foundation / RHCSA</b></td><td>You want to prove Linux depth without a work history to point at</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The honest ranking: a project you can discuss beats a certificate; a certificate beats nothing. If you are choosing, do the practical exams (CKA, RHCSA) — the preparation itself is the value, because you cannot pass them by memorising.</p>
+
+      <h2 id="next"><span class="h2num">TOPIC 11</span>What to learn next</h2>
+      <p>You now have the whole shape of the field. Directions worth taking, depending on what you enjoyed most:</p>
+      <ul>
+        <li><b>Go deeper on one cloud.</b> Networking (VPCs, peering, private endpoints), IAM in detail, managed databases, and cost. Depth in one provider transfers to the others.</li>
+        <li><b>Platform engineering.</b> Golden paths, internal developer platforms, Backstage, self-service templates. Where the industry is heading.</li>
+        <li><b>SRE practice.</b> Capacity planning, load testing, chaos experiments, error-budget policy. Read widely on incident response.</li>
+        <li><b>Learn a real programming language properly.</b> Go or Python. The gap between "writes bash" and "writes tools" is the biggest single step in seniority.</li>
+        <li><b>Data and cost.</b> Databases under load, backups you have actually restored, and FinOps. Being the person who cut the bill 30% is a career-making project.</li>
+        <li><b>Security depth.</b> Threat modelling, supply chain, zero trust. Chapter 11 was the first ten percent.</li>
+      </ul>
+      <div class="note">
+        <span class="note__k">the habit that matters more than any of them</span>
+        <p>Run something real, and keep it running. A single small service you own — with a pipeline, a dashboard, an alert that has actually woken you up, and a bill you pay attention to — teaches more in three months than any amount of reading. Everything in this diary was written by people who learned it that way.</p>
+      </div>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>Projects you can explain in depth beat certificates and course lists.</li>
+          <li>Build four: the full pipeline, infrastructure as code, the observability stack, the incident writeup.</li>
+          <li>Break things on purpose and document it — a postmortem is the rarest and strongest artefact a junior candidate can bring.</li>
+          <li>Put numbers in your README: build times, image sizes, rollback duration.</li>
+          <li>In interviews, describe your method out loud and be comfortable saying "I don't know, here's how I'd find out".</li>
+          <li>Keep one real service running. That is the whole curriculum, repeated with your own hands.</li>
+        </ul>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">You have one weekend before an interview. What is the highest-value use of it?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Break your own project on purpose and write a proper postmortem for it</span></button>
+          <button class="opt" type="button"><span>Start a fifth project so your CV lists more technologies</span></button>
+          <button class="opt" type="button"><span>Memorise the full list of kubectl flags</span></button>
+          <button class="opt" type="button"><span>Read a certification study guide cover to cover</span></button>
+        </div>
+        <p class="quiz__why">Interviewers are hiring judgement under failure, and a postmortem is direct evidence of it — impact measured, timeline, systemic causes, action items. Breadth of tool names is easy to claim and easy to puncture with one follow-up question; a documented failure you fixed is hard to fake and immediately interesting to talk about.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Asked "how would you debug a 502 from our API?", what is the best-scoring answer?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Narrate an ordered method — resolution, reachability, port, TLS, HTTP, proxy log, app log — saying what each result would rule out</span></button>
+          <button class="opt" type="button"><span>Name the most likely cause immediately and confidently</span></button>
+          <button class="opt" type="button"><span>Say you would restart the service and see whether it clears</span></button>
+          <button class="opt" type="button"><span>Ask for the source code before answering</span></button>
+        </div>
+        <p class="quiz__why">They are grading method, because in production the cause is always new. A structured ladder shows you can eliminate whole classes of problem cheaply and will not thrash. Leading with one guess sounds decisive and falls apart when it is wrong; restarting first destroys the evidence, which is exactly the trap in the Incident Room game.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Which README section does an experienced reviewer usually value most?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Decisions and trade-offs, with what you would change at larger scale</span></button>
+          <button class="opt" type="button"><span>The list of technologies used, with logos</span></button>
+          <button class="opt" type="button"><span>Installation instructions</span></button>
+          <button class="opt" type="button"><span>A long feature roadmap</span></button>
+        </div>
+        <p class="quiz__why">Anyone can follow a tutorial and end up with the same stack. Explaining why you chose Kustomize over Helm, or a managed database over a StatefulSet, and what you would do differently at 100× the traffic, proves you understand cost and complexity — which is the actual job. Setup instructions matter too, but as hygiene rather than signal.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="12">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="11-devsecops.html"><small>previous</small>← 11 · DevSecOps</a>
+        <a href="../games.html"><small>you finished the diary</small>Go beat the arcade →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 12 of 12 — that's the whole loop</span>
+      <span><a href="../games.html#blitz">play: interview blitz</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

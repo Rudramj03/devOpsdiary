@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>05 · Continuous integration: the robot reviewer — DevOps Diary</title>
+<meta name="description" content="Continuous integration explained simply: what CI solves, the anatomy of a GitHub Actions workflow, the testing pyramid, caching, matrix builds, artifacts, secrets and flaky tests.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="06-docker.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 05</p>
+      <p class="eyebrow"><b>chapter 05</b> <span>·</span> <span>~50 min</span> <span>·</span> <span>github lab</span></p>
+      <h1>Continuous integration: the robot reviewer</h1>
+      <p class="lede">CI is a machine that checks out every push, builds it, tests it and tells you within minutes whether it is safe. It is the cheapest quality improvement available to any team, and the foundation everything after this chapter stands on.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#why">The problem CI solves</a></li>
+        <li><a href="#anatomy">Anatomy of a workflow</a></li>
+        <li><a href="#first">Your first pipeline</a></li>
+        <li><a href="#tests">The testing pyramid</a></li>
+        <li><a href="#speed">Making it fast</a></li>
+        <li><a href="#matrix">Matrix builds</a></li>
+        <li><a href="#artifacts">Artifacts: build once</a></li>
+        <li><a href="#secrets">Secrets in CI</a></li>
+        <li><a href="#services">Testing against a real database</a></li>
+        <li><a href="#flaky">Flaky tests and the red build</a></li>
+        <li><a href="#tools">Jenkins, GitLab, and the rest</a></li>
+        <li><a href="#lab">Lab: a pipeline you would keep</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="why"><span class="h2num">TOPIC 01</span>The problem CI solves</h2>
+      <p>Five developers work for two weeks on five branches. Each one's code works. On merge day, nothing works: two of them upgraded the same library to different versions, one renamed a function three others call, and a test that nobody ran in a fortnight has been failing since Tuesday. The team spends three days in "integration hell" — a phrase that existed because the pain was universal.</p>
+      <p><b>Continuous integration</b> is the fix, and the name says it: integrate continuously. Merge small changes into the shared branch many times a day, and have a machine prove after every single push that the combined result still builds and passes its tests.</p>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Five cooks preparing one thali. Without CI, everyone cooks in a separate kitchen for two weeks and the dishes meet for the first time on the plate — three of them turn out to be the same sabzi and nothing is warm. With CI, everything goes onto a shared tasting spoon after every step: mistakes are caught while they are still one spoonful, not one banquet.</p>
+      </div>
+
+      <p>What you get for the price of one YAML file:</p>
+      <ul>
+        <li><b>Fast feedback.</b> A broken build is reported in minutes, while the change is still fresh in the author's head.</li>
+        <li><b>One consistent environment.</b> The runner is clean every time, so "it works on my machine" stops being an argument.</li>
+        <li><b>A definition of "done" that nobody can skip.</b> Tests, linters, format checks and scans run whether or not anyone remembered.</li>
+        <li><b>Reviewers who look at logic.</b> Humans stop hunting for missing semicolons and start asking the questions only humans can.</li>
+      </ul>
+
+      <h2 id="anatomy"><span class="h2num">TOPIC 02</span>Anatomy of a workflow</h2>
+      <p>Every CI system on earth uses the same four nested ideas, under slightly different names. Learn them once:</p>
+      <dl>
+        <dt>Trigger (event)</dt><dd>What starts it: a push, a pull request, a tag, a schedule, a manual click.</dd>
+        <dt>Job</dt><dd>A unit of work that runs on one machine. Jobs run in parallel unless you declare a dependency.</dd>
+        <dt>Runner</dt><dd>The machine (usually a fresh container or VM) the job runs on. Provided by the CI service, or self-hosted.</dd>
+        <dt>Step</dt><dd>One command, or one reusable action. Steps run in order and share the same filesystem.</dd>
+      </dl>
+      <div class="note">
+        <span class="note__k">the vocabulary map</span>
+        <p>GitHub Actions: workflow → jobs → steps. GitLab CI: pipeline → stages → jobs. Jenkins: pipeline → stages → steps. Same concepts. Learn one properly and you can read all three, which is why this chapter uses GitHub Actions and does not apologise for it.</p>
+      </div>
+
+      <h2 id="first"><span class="h2num">TOPIC 03</span>Your first pipeline</h2>
+      <p>Create <code>.github/workflows/ci.yml</code>. On push, this checks out the code, installs dependencies, and runs lint plus tests.</p>
+
+      <div class="term">
+        <div class="term__bar">.github/workflows/ci.yml</div>
+<pre>name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:            <i># run on every PR — this is the important one</i>
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4          <i># get the code</i>
+
+      - uses: actions/setup-node@v4        <i># install a toolchain</i>
+        with:
+          node-version: '20'
+          cache: 'npm'                     <i># cache deps between runs</i>
+
+      - run: npm ci                        <i># ci, not install: honours the lockfile</i>
+      - run: npm run lint
+      - run: npm test -- --coverage
+
+      - name: Upload coverage
+        if: always()                       <i># run even when tests failed</i>
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/</pre>
+      </div>
+
+      <p>Points that are easy to miss and matter a lot:</p>
+      <ul>
+        <li><b><code>pull_request</code> is the trigger that changes team behaviour.</b> Checks appear on the PR, so nothing merges red.</li>
+        <li><b><code>npm ci</code> (or <code>pip install -r</code> with hashes, or <code>go mod download</code>) installs exactly the lockfile.</b> Using <code>npm install</code> in CI lets dependencies drift, and a build that is not reproducible is not evidence of anything.</li>
+        <li><b>Each step is a shell command.</b> If it exits non-zero, the job fails. That is the whole contract — which means anything you can script, you can gate on.</li>
+        <li><b><code>if: always()</code></b> is how you still collect logs, coverage and screenshots from a failed run, when you need them most.</li>
+      </ul>
+
+      <h2 id="tests"><span class="h2num">TOPIC 04</span>The testing pyramid</h2>
+      <p>CI is only as useful as what it runs. The pyramid is about proportions: many cheap tests, few expensive ones.</p>
+
+      <div class="term">
+        <div class="term__bar">shape of a healthy test suite</div>
+<pre>            ╱ E2E ╲            few · slow (minutes) · brittle · highest confidence
+          ╱─────────╲          real browser, real stack: "can a user check out?"
+        ╱ integration ╲        some · seconds · your code + a real DB or queue
+      ╱─────────────────╲
+    ╱       unit          ╲    many · milliseconds · one function, no I/O
+  ╱─────────────────────────╲
+
+  static checks (linter, formatter, type checker, secret scan) — instant, run first</pre>
+      </div>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Building a house. Unit tests are checking each brick is not cracked. Integration tests are checking the wall stands. End-to-end tests are turning on a tap upstairs to see whether water arrives. You need all three — but if you only ever test by turning on taps, finding the one cracked brick takes a demolition crew.</p>
+      </div>
+
+      <p>Practical guidance: put static checks first, because they take seconds and fail loudest. Keep unit tests fast enough to run on every save. Reserve end-to-end tests for the two or three journeys that <em>are</em> the business (sign-up, checkout, search). And keep the whole pull-request pipeline under about ten minutes — beyond that, people start pushing without waiting, and CI quietly stops being a gate.</p>
+
+      <h2 id="speed"><span class="h2num">TOPIC 05</span>Making it fast</h2>
+      <p>Pipeline speed is a feature. Four levers, in order of payoff:</p>
+      <ul>
+        <li><b>Cache dependencies.</b> A cold <code>npm ci</code> can take two minutes; a warm cache takes ten seconds.</li>
+        <li><b>Run jobs in parallel.</b> Lint, unit tests and build have no reason to wait for each other.</li>
+        <li><b>Fail fast.</b> Order steps cheapest-first so a formatting error does not cost you a full test run.</li>
+        <li><b>Only run what changed</b> in a monorepo, using path filters.</li>
+      </ul>
+
+      <div class="term">
+        <div class="term__bar">.github/workflows/ci.yml — parallel jobs with a gate</div>
+<pre>jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm ci
+      - run: npm run lint
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm ci
+      - run: npm test
+
+  build:
+    needs: [lint, unit]        <i># only if both passed</i>
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci &amp;&amp; npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist/ }
+
+concurrency:                   <i># cancel superseded runs on the same branch</i>
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true</pre>
+      </div>
+
+      <div class="term">
+        <div class="term__bar">manual cache, when you need control</div>
+<pre>      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('**/package-lock.json') }}
+          restore-keys: npm-        <i># fall back to the newest similar cache</i></pre>
+      </div>
+      <p>The key is a hash of the lockfile, so the cache is reused while dependencies are unchanged and rebuilt the moment they change. Getting that key wrong is how teams end up with either a permanently cold cache or a stale one — both quietly expensive.</p>
+
+      <h2 id="matrix"><span class="h2num">TOPIC 06</span>Matrix builds</h2>
+      <p>A matrix runs the same job across several versions or platforms in parallel — essential if you ship a library, and useful for any upgrade you are nervous about.</p>
+      <div class="term">
+        <div class="term__bar">one job, six runs</div>
+<pre>  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false          <i># let the others finish and report</i>
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ['18', '20', '22']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: ${{ matrix.node }} }
+      - run: npm ci &amp;&amp; npm test</pre>
+      </div>
+
+      <h2 id="artifacts"><span class="h2num">TOPIC 07</span>Artifacts: build once, deploy many</h2>
+      <p>An <b>artifact</b> is the output of a build — a JAR, a <code>dist/</code> folder, a container image. The rule that prevents a whole family of bugs: <b>build once, then promote the same artifact through every environment.</b></p>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Printing exam papers. You print one master set and photocopy it for every room. If each room printed its own from the file, one printer would be low on toner and one question would come out unreadable — and you would only discover it during the exam. Rebuilding per environment is that separate printer.</p>
+      </div>
+      <p>If you rebuild for staging and again for production, the two builds can differ: a dependency published a new patch version, a base image moved, a timestamp changed. Then "it passed in staging" stops meaning anything. Chapter 09 turns this rule into a promotion pipeline; chapter 06 makes the artifact a container image, which is the most useful form of it.</p>
+
+      <h2 id="secrets"><span class="h2num">TOPIC 08</span>Secrets in CI</h2>
+      <p>Pipelines need credentials — a registry password, a cloud role, a deploy key. Rules that are not negotiable:</p>
+      <ul>
+        <li>Store them in the CI provider's secret store (GitHub → Settings → Secrets), never in the repository.</li>
+        <li>Reference them as <code>${{ secrets.NAME }}</code>. They are masked in logs — but only if you never <code>echo</code> them yourself.</li>
+        <li>Scope them to the minimum: one secret per pipeline, with the least permission that works.</li>
+        <li>Prefer short-lived credentials via OIDC over long-lived keys. The pipeline exchanges its identity for a token that expires in an hour, so there is no static key to leak.</li>
+        <li>Be careful with untrusted pull requests: forks should never have access to production secrets. That is why GitHub withholds them from <code>pull_request</code> runs on forks by default — a default worth understanding rather than working around.</li>
+      </ul>
+      <div class="term">
+        <div class="term__bar">a secret used correctly</div>
+<pre>      - name: Log in to the registry
+        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+        <i># --password-stdin keeps it out of the process list and shell history</i>
+
+      - name: Deploy
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   <i># pass via env, not argv</i>
+        run: ./scripts/deploy.sh</pre>
+      </div>
+
+      <h2 id="services"><span class="h2num">TOPIC 09</span>Testing against a real database</h2>
+      <p>Mocks are fine for unit tests, but a query that works against a mock and fails against Postgres has taught you nothing. CI can start real services next to your job for the duration of the run.</p>
+      <div class="term">
+        <div class="term__bar">integration tests with a real Postgres</div>
+<pre>  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: testpass
+        options: &gt;-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-retries 10        <i># wait until it is actually ready</i>
+        ports: ['5432:5432']
+    env:
+      DATABASE_URL: postgres://postgres:testpass@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run migrate
+      - run: npm run test:integration</pre>
+      </div>
+      <p>The health check is the part beginners skip and then spend an afternoon on: without it, your tests start before Postgres is accepting connections and fail intermittently — a self-inflicted flaky test, which brings us to the next topic.</p>
+
+      <h2 id="flaky"><span class="h2num">TOPIC 10</span>Flaky tests and the red build</h2>
+      <p>A <b>flaky</b> test passes and fails without the code changing. Flakiness is more dangerous than a plain failure, because it destroys the meaning of the signal: once people re-run red builds by reflex, a real failure will ship.</p>
+      <ul>
+        <li><b>Common causes:</b> a hard-coded <code>sleep</code> instead of waiting for a condition; tests sharing state or a database row; reliance on the current time or timezone; test order dependence; calling a real external API.</li>
+        <li><b>The rule:</b> a flaky test is a bug with a ticket. Fix it, or quarantine it out of the gating suite — but never leave it as a coin-flip on the main pipeline.</li>
+        <li><b>Keep main green.</b> If main goes red, fixing it is the team's top priority, ahead of features. A red main means nobody else can tell whether <em>their</em> change is broken.</li>
+      </ul>
+      <div class="note">
+        <span class="note__k">the culture bit</span>
+        <p>CI only works if the team treats red as "stop". The technical setup takes an afternoon; the agreement that red blocks merging is the actual investment. Branch protection (chapter 04) is how you make that agreement structural instead of aspirational.</p>
+      </div>
+
+      <h2 id="tools"><span class="h2num">TOPIC 11</span>Jenkins, GitLab, and the rest</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Tool</th><th>Shape</th><th>Where you'll meet it</th></tr></thead>
+          <tbody>
+            <tr><td><b>GitHub Actions</b></td><td>YAML in the repo, hosted runners, huge action marketplace</td><td>Most new projects and open source</td></tr>
+            <tr><td><b>GitLab CI</b></td><td><code>.gitlab-ci.yml</code>, stages, built-in registry and environments</td><td>Companies self-hosting their whole DevOps stack</td></tr>
+            <tr><td><b>Jenkins</b></td><td>Self-hosted server, plugins, <code>Jenkinsfile</code> (Groovy)</td><td>Established enterprises; enormous installed base</td></tr>
+            <tr><td><b>CircleCI / Buildkite / Drone</b></td><td>Hosted or hybrid, strong caching and parallelism</td><td>Teams that outgrew a free tier</td></tr>
+            <tr><td><b>Argo Workflows / Tekton</b></td><td>Pipelines as Kubernetes objects</td><td>Kubernetes-native platforms (chapter 09)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Learn the concepts, not the syntax. Every one of these has a trigger, a runner, jobs, steps, caches, artifacts and secrets. When you change jobs and the tool changes with it, you are translating, not relearning.</p>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>CI = every push is automatically built and tested on a clean machine, fast.</li>
+          <li>Trigger → job → runner → step. Same four ideas in every CI tool.</li>
+          <li>Static checks, then unit, then integration, then a couple of end-to-end journeys.</li>
+          <li>Install from the lockfile (<code>npm ci</code>), cache dependencies, run independent jobs in parallel, keep PR runs under ten minutes.</li>
+          <li>Build the artifact once and promote it; never rebuild per environment.</li>
+          <li>Secrets live in the CI secret store, scoped small and preferably short-lived.</li>
+          <li>Flaky tests are bugs. A red main branch stops the team.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>A pipeline you would actually keep</h2>
+      <div class="lab">
+        <span class="lab__k">50 minutes · a GitHub repo · free tier is plenty</span>
+        <h4>From zero to a gate that blocks bad merges</h4>
+        <ol>
+          <li>In any small app repo (Node, Python, Go — pick what you know), add <code>.github/workflows/ci.yml</code> with the first workflow above. Push and watch it run in the Actions tab.</li>
+          <li><b>Prove it fails properly:</b> break a test on purpose, push, and confirm the run goes red and the log shows exactly which assertion failed. A pipeline you have never seen fail is not yet trustworthy.</li>
+          <li>Split into three jobs — <code>lint</code>, <code>unit</code>, <code>build</code> — with <code>needs: [lint, unit]</code> on build. Note in the Actions UI that the first two now run side by side.</li>
+          <li>Add dependency caching. Compare the run duration before and after; write the two numbers down, because "I cut our CI from 4m to 90s" is an interview answer.</li>
+          <li>Add the <code>concurrency</code> block. Push twice quickly and watch the first run get cancelled.</li>
+          <li>Add an artifact upload for your build output, then download it from the run summary page and confirm it contains what you expect.</li>
+          <li>Turn on branch protection for <code>main</code>: require these checks to pass. Now open a PR with a failing test and confirm the merge button is blocked. <b>This step is the whole point of the chapter.</b></li>
+          <li><b>Stretch:</b> add an integration job with a <code>services:</code> Postgres and one test that really queries it. Then add a matrix over two language versions and see six runs report independently.</li>
+        </ol>
+        <p style="margin-top:.8rem"><b>You now have</b> the thing chapter 06 will package, chapter 09 will deploy, and chapter 11 will scan. Keep this repo — it becomes portfolio project one in chapter 12.</p>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Why use <code>npm ci</code> rather than <code>npm install</code> in a pipeline?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>It installs exactly what the lockfile specifies, so the build is reproducible</span></button>
+          <button class="opt" type="button"><span>It is the only command that works on CI runners</span></button>
+          <button class="opt" type="button"><span>It automatically caches dependencies</span></button>
+          <button class="opt" type="button"><span>It skips running any tests</span></button>
+        </div>
+        <p class="quiz__why"><code>npm install</code> may resolve a newer permitted version and rewrite the lockfile, which means today's green build and tomorrow's red build can come from identical source. <code>npm ci</code> installs the locked tree exactly, failing if the lockfile and manifest disagree. Every ecosystem has this pair — <code>pip-sync</code>, <code>bundle install --deployment</code>, <code>go mod download</code> — and the reproducibility argument is the same each time.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Your team rebuilds the application separately for staging and for production. What is the risk?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>The two builds can differ, so passing in staging no longer proves anything about production</span></button>
+          <button class="opt" type="button"><span>It uses more CI minutes, which is the main problem</span></button>
+          <button class="opt" type="button"><span>Nothing — rebuilding is the recommended practice</span></button>
+          <button class="opt" type="button"><span>Artifacts expire, so rebuilding is required</span></button>
+        </div>
+        <p class="quiz__why">A transitive dependency publishing a patch, a base image moving, or a build timestamp is enough to make the production binary different from the tested one. Build once, tag the artifact with the commit SHA, and promote that exact artifact. The wasted CI minutes are real but trivial next to losing the meaning of your test results.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">A test fails roughly one run in five with no code changes. The team re-runs the pipeline until it passes. What is the correct response?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Treat the flakiness as a bug: fix it, or quarantine the test out of the gating suite until it is fixed</span></button>
+          <button class="opt" type="button"><span>Configure CI to retry failed tests three times automatically and move on</span></button>
+          <button class="opt" type="button"><span>Delete the test — clearly it is not useful</span></button>
+          <button class="opt" type="button"><span>Increase the runner size</span></button>
+        </div>
+        <p class="quiz__why">Habitual re-running trains everyone to ignore red, which is how a genuine failure reaches production. Fix the cause — usually a missing wait-for-condition, shared state, or a time dependency. Blanket auto-retry hides the signal; deleting the test throws away coverage. Quarantine is an acceptable interim step precisely because it keeps the gate meaningful while the bug is worked.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="05">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="04-git.html"><small>previous</small>← 04 · Git</a>
+        <a href="06-docker.html"><small>next chapter</small>06 · Containers and Docker →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 05 of 12</span>
+      <span><a href="../games.html#pipeline">play: pipeline builder</a></span>
+      <span><a href="../games.html#yaml">play: yaml doctor</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

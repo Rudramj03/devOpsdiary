@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7eaee">
+<title>09 · Continuous delivery and releasing safely — DevOps Diary</title>
+<meta name="description" content="How code gets to production without fear: environments, artifact promotion, blue-green and canary releases, feature flags, rollbacks, database migrations and GitOps with Argo CD.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d6215f'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='monospace'>∞</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar__in">
+    <a class="brand" href="../index.html">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span>devops<em>diary</em></span>
+    </a>
+    <nav class="nav" id="primary-nav" aria-label="Main">
+      <a href="../index.html#chapters">Chapters</a>
+      <a href="../index.html#how">How it works</a>
+      <a href="../games.html">Arcade</a>
+      <a href="../cheatsheet.html">Cheat sheet</a>
+      <a href="../index.html#plan">4-week plan</a>
+    </nav>
+    <div class="topbar__actions">
+      <button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme">☾</button>
+      <button class="nav-toggle" data-nav-toggle type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">≡</button>
+      <a class="btn btn--primary btn--sm" href="10-observability.html">Next chapter</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="lesson-hero">
+    <div class="wrap">
+      <p class="crumbs"><a href="../index.html">diary</a> / <a href="../index.html#chapters">chapters</a> / 09</p>
+      <p class="eyebrow"><b>chapter 09</b> <span>·</span> <span>~50 min</span> <span>·</span> <span>pipeline lab</span></p>
+      <h1>Continuous delivery and releasing safely</h1>
+      <p class="lede">CI proves a build is good. Delivery is everything after that: getting it in front of users in a way that is boring, reversible and observable. The goal is a deploy so unremarkable you would do one at 4 p.m. on a Friday.</p>
+    </div>
+  </section>
+
+  <div class="wrap lesson-layout">
+    <aside class="toc">
+      <h2>In this chapter</h2>
+      <ol>
+        <li><a href="#words">Delivery vs deployment</a></li>
+        <li><a href="#envs">Environments that mean something</a></li>
+        <li><a href="#promote">Promoting one artifact</a></li>
+        <li><a href="#strategies">Release strategies</a></li>
+        <li><a href="#flags">Feature flags</a></li>
+        <li><a href="#rollback">Rollback: the real safety net</a></li>
+        <li><a href="#db">Database migrations</a></li>
+        <li><a href="#gitops">GitOps with Argo CD</a></li>
+        <li><a href="#checklist">A release checklist</a></li>
+        <li><a href="#lab">Lab: a canary you can revert</a></li>
+        <li><a href="#check">Check yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+
+      <h2 id="words"><span class="h2num">TOPIC 01</span>Delivery vs deployment</h2>
+      <p>Three phrases get used interchangeably and should not be:</p>
+      <dl>
+        <dt>Continuous integration</dt><dd>Every push is built and tested automatically. (Chapter 05.)</dd>
+        <dt>Continuous delivery</dt><dd>Every build that passes is <em>ready</em> to go to production at the push of a button. The remaining step is a human decision, not a human process.</dd>
+        <dt>Continuous deployment</dt><dd>Every build that passes goes to production automatically, with no human step at all.</dd>
+      </dl>
+      <p>Most teams should aim for continuous delivery first. And there is a fourth distinction that matters more than any of them: <b>deploy is not the same as release.</b> Deploying puts code on the machines; releasing exposes the behaviour to users. Feature flags let you separate the two, which is what turns a risky launch into a dial you can turn.</p>
+
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A new dish in a restaurant. Deploying is having it prepped and ready in the kitchen. Releasing is putting it on the menu. Doing both at the same instant, for every table, at the busiest hour, is how restaurants get bad reviews — offer it to one table first, watch their faces, then print the menus.</p>
+      </div>
+
+      <h2 id="envs"><span class="h2num">TOPIC 02</span>Environments that mean something</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Environment</th><th>Purpose</th><th>Data</th><th>Who deploys</th></tr></thead>
+          <tbody>
+            <tr><td><b>local</b></td><td>Fast iteration</td><td>Fake / seeded (Compose, chapter 06)</td><td>You, constantly</td></tr>
+            <tr><td><b>preview / PR</b></td><td>Review a change in a live URL</td><td>Seeded</td><td>Automatic per pull request</td></tr>
+            <tr><td><b>staging</b></td><td>Rehearsal for production</td><td>Anonymised copy of real shapes</td><td>Automatic on merge to main</td></tr>
+            <tr><td><b>production</b></td><td>Real users</td><td>Real</td><td>Automatic, or a button after approval</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>A staging environment only earns its keep if it resembles production: same artifact, same configuration <em>shape</em>, same infrastructure code with smaller numbers (chapter 08's module pattern). The classic failure is a staging environment with one instance, no TLS, and a tiny database — it will happily pass a change that falls over the moment it meets concurrency.</p>
+      <div class="note">
+        <span class="note__k">the one thing staging cannot give you</span>
+        <p>Real traffic. Real users click in strange orders, on old browsers, with slow networks and 20,000 items in a cart. That is why the strategies below exist: they use a small slice of production traffic as the final test, with a fast exit.</p>
+      </div>
+
+      <h2 id="promote"><span class="h2num">TOPIC 03</span>Promoting one artifact</h2>
+      <p>Chapter 05 established the rule; here is what it looks like end to end. Build the image once, tag it with the commit SHA, and move that exact digest through the environments.</p>
+      <div class="term">
+        <div class="term__bar">one build, three environments</div>
+<pre>commit a91f3c
+   │
+   ├─ CI: test, build, scan ──▶ ghcr.io/acme/api:a91f3c   (immutable)
+   │
+   ├─ deploy to staging   → api:a91f3c   ✓ smoke tests pass
+   ├─ deploy canary (5%)  → api:a91f3c   ✓ error rate flat for 10 min
+   └─ deploy production   → api:a91f3c   ✓ same bytes, all the way through
+
+<i># configuration differs per environment; the artifact never does</i>
+staging:    DATABASE_URL=…staging…   LOG_LEVEL=debug   REPLICAS=1
+production: DATABASE_URL=…prod…      LOG_LEVEL=info    REPLICAS=6</pre>
+      </div>
+      <p>The corollary: <b>never build from a branch per environment.</b> Environment branches guarantee that what you tested and what you shipped were compiled at different moments from different inputs, which quietly voids the test results.</p>
+
+      <h2 id="strategies"><span class="h2num">TOPIC 04</span>Release strategies</h2>
+
+      <h3>Recreate (stop the old, start the new)</h3>
+      <p>Simple and honest: brief downtime. Fine for internal tools and batch jobs; unacceptable for anything customer-facing.</p>
+
+      <h3>Rolling update</h3>
+      <p>Replace instances a few at a time, waiting for each new one to become ready. This is the Kubernetes default (chapter 07, <code>maxSurge</code>/<code>maxUnavailable</code>). Zero downtime, cheap, and briefly runs two versions at once — which means your app and its database must tolerate that.</p>
+
+      <h3>Blue-green</h3>
+      <div class="term">
+        <div class="term__bar">two identical environments, one switch</div>
+<pre>            ┌─────────────┐
+  100% ────▶│ BLUE  v1.4  │  live
+            └─────────────┘
+            ┌─────────────┐
+    0% ────▶│ GREEN v1.5  │  deployed, warmed, smoke-tested
+            └─────────────┘
+                   │
+        flip the load balancer ──▶ green live, blue kept idle
+        rollback = flip it back (seconds)</pre>
+      </div>
+      <p>Fast, dramatic rollback; costs double the infrastructure during the switch, and long-lived connections need draining.</p>
+
+      <h3>Canary</h3>
+      <div class="term">
+        <div class="term__bar">a small slice first, watching the numbers</div>
+<pre>  5%  ─▶ v1.5   watch error rate + p95 latency for 10 min
+ 25%  ─▶ v1.5   still flat?
+ 50%  ─▶ v1.5   still flat?
+100%  ─▶ v1.5   promote, retire v1.4
+
+ any step regresses ──▶ shift back to 0% automatically</pre>
+      </div>
+      <p>The best risk/cost trade-off for anything with meaningful traffic, and the one worth learning to argue for. Its prerequisite is the next chapter: a canary without per-version metrics is just a slower way to break things.</p>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>A canary release is tasting a spoonful before serving the pot; blue-green is cooking a second pot and swapping it in; rolling is replacing the dishes one table at a time. Which one you pick depends on how much a bad spoonful costs and how much a second pot costs.</p>
+      </div>
+
+      <h2 id="flags"><span class="h2num">TOPIC 05</span>Feature flags</h2>
+      <p>A flag is a runtime switch around new behaviour. Deploy the code dark, turn it on for yourself, then 1% of users, then everyone — and switch it off in seconds without a deploy.</p>
+      <div class="term">
+        <div class="term__bar">a flag in code, and what it buys you</div>
+<pre>if (flags.enabled("new_checkout", { userId: user.id })) {
+  return newCheckout(cart);
+} else {
+  return legacyCheckout(cart);
+}
+
+<i># the operational payoff:</i>
+<i>#  deploy at 11:00 with the flag off        → zero user impact</i>
+<i>#  enable for internal users at 11:10       → real production test</i>
+<i>#  1% → 10% → 50% → 100% over two days      → gradual exposure</i>
+<i>#  something looks wrong at 14:32           → off in 5 seconds, no rollback</i></pre>
+      </div>
+      <p>Flags also decouple deployment from marketing: the launch can happen at 10 a.m. Monday without anyone deploying at 10 a.m. Monday. The discipline they demand is cleanup — every flag is a branch in your code, and a codebase with 300 stale flags is unreadable. Give each flag an owner and a removal date when you create it.</p>
+
+      <h2 id="rollback"><span class="h2num">TOPIC 06</span>Rollback: the real safety net</h2>
+      <p>Confidence to deploy comes from the ability to undo, not from believing the change is perfect. Before any deploy you should be able to answer, out loud: <em>how do I undo this, and how long does it take?</em></p>
+      <div class="term">
+        <div class="term__bar">terminal · the undo commands, by platform</div>
+<pre><i># kubernetes</i>
+<b>kubectl rollout undo deployment/api</b>
+<b>kubectl rollout status deployment/api</b>
+
+<i># plain docker host</i>
+<b>docker compose up -d --no-deps api</b>   <i># with the previous tag pinned</i>
+
+<i># terraform (infrastructure)</i>
+<b>git revert &lt;sha&gt; &amp;&amp; terraform plan</b>   <i># revert the code, review, then apply</i>
+
+<i># gitops</i>
+<b>git revert &lt;sha&gt; &amp;&amp; git push</b>          <i># the cluster reconciles itself back</i>
+
+<i># feature flag</i>
+<i># flip the switch — no deploy at all, seconds not minutes</i></pre>
+      </div>
+      <p>Three habits that make rollback reliable: keep the previous artifact available (never delete the last few images), practise it deliberately in staging so the command is muscle memory, and note that <b>forward-fixing under pressure has a much worse track record than reverting.</b> Roll back first, understand second — the <a href="../games.html#incident">Incident Room</a> game exists to drill exactly that instinct.</p>
+
+      <h2 id="db"><span class="h2num">TOPIC 07</span>Database migrations</h2>
+      <p>Code rolls back easily. Data does not. This is the hardest part of safe releases, and it has a standard solution: <b>never make a breaking schema change in one step.</b></p>
+      <div class="term">
+        <div class="term__bar">expand → migrate → contract</div>
+<pre><i>Goal: rename column `name` to `full_name`.</i>
+
+<i>✗ the one-step version</i>
+ALTER TABLE users RENAME COLUMN name TO full_name;
+<i>   During a rolling deploy, old pods still SELECT name → 500s.</i>
+<i>   And a rollback now cannot work either. Both versions are broken.</i>
+
+<i>✓ three deploys, always safe</i>
+1. EXPAND    add full_name (nullable). code writes BOTH, reads name.
+2. MIGRATE   backfill full_name in batches. code reads full_name,
+             still writes both. old pods keep working throughout.
+3. CONTRACT  once no code touches name (and you are sure), drop it.</pre>
+      </div>
+      <p>Rules to carry with you: migrations run <em>before</em> the new code and must be backwards compatible with the old code. Additive changes (new nullable column, new table, new index built concurrently) are safe. Destructive changes (drop, rename, narrow a type, add a NOT NULL without a default) are separate, later, deliberate deploys. And always know how to reverse a migration — or make it additive so you do not need to.</p>
+      <div class="analogy">
+        <span class="analogy__k">real life</span>
+        <p>Replacing a bridge while traffic still flows. You build the new span alongside, divert traffic gradually, and only then demolish the old one. Nobody closes the only bridge at rush hour and hopes the new one is finished by evening — but that is precisely what a one-step rename during a rolling deploy does.</p>
+      </div>
+
+      <h2 id="gitops"><span class="h2num">TOPIC 08</span>GitOps with Argo CD</h2>
+      <p>In a push pipeline, CI holds cluster credentials and runs <code>kubectl apply</code>. In <b>GitOps</b>, that is inverted: a Git repository holds the desired state, and an agent inside the cluster continuously pulls it and reconciles reality to match — the chapter-07 thermostat, with Git as the dial.</p>
+      <div class="term">
+        <div class="term__bar">the flow</div>
+<pre>  app repo ──CI──▶ image api:b72d10 ──▶ registry
+                              │
+                              ▼ (automated commit)
+  config repo:  deployment.yaml  image: api:b72d10
+                              │
+                              ▼ Argo CD notices the commit (or is notified)
+                        cluster reconciles → 6 pods on b72d10
+                              │
+  someone edits the cluster by hand ──▶ Argo marks it OUT OF SYNC
+                                        and (optionally) reverts it</pre>
+      </div>
+      <p>What you gain: every change to production is a reviewed commit; the current state of every environment is readable in a repo; rollback is <code>git revert</code>; drift is detected and can be self-healed; and no CI system needs standing cluster credentials. What it costs: a second repository to keep tidy, and a new failure mode when the agent's view and yours disagree.</p>
+      <div class="term">
+        <div class="term__bar">terminal · argo cd, briefly</div>
+<pre><b>argocd app list</b>
+<b>argocd app get notes-api</b>            <i># Synced? Healthy? which revision?</i>
+<b>argocd app diff notes-api</b>           <i># repo vs cluster</i>
+<b>argocd app sync notes-api</b>
+<b>argocd app rollback notes-api 12</b></pre>
+      </div>
+
+      <h2 id="checklist"><span class="h2num">TOPIC 09</span>A release checklist worth keeping</h2>
+      <ul>
+        <li><b>Before:</b> CI green on the exact commit · the artifact is immutable and already scanned · migrations are additive and applied first · the rollback command is known and tested · someone other than you knows the deploy is happening.</li>
+        <li><b>During:</b> deploy to a small slice first · watch error rate and p95 latency, not just "did the pods start" · give it long enough for slow failures (cache expiry, cron jobs) to appear.</li>
+        <li><b>After:</b> run one real user journey yourself · check the dashboards you would check during an incident · leave the previous version available for a day · write down anything surprising while you still remember it.</li>
+        <li><b>Never:</b> deploy something you cannot undo, at a time when nobody is around to notice, from an unpushed local branch.</li>
+      </ul>
+
+      <div class="takeaway">
+        <span class="takeaway__k">remember this much</span>
+        <ul>
+          <li>Delivery = always ready to ship; deployment = shipping automatically. Deploy ≠ release.</li>
+          <li>Build one artifact, promote the same digest; change configuration, never the bytes.</li>
+          <li>Rolling for cheap zero-downtime, blue-green for instant rollback, canary for the best risk/cost balance.</li>
+          <li>Feature flags separate exposure from deployment and turn a rollback into a switch.</li>
+          <li>Know your undo command before you deploy. Roll back first, diagnose second.</li>
+          <li>Schema changes: expand, migrate, contract — never a breaking change in one step.</li>
+          <li>GitOps makes Git the source of truth and rollback a revert.</li>
+        </ul>
+      </div>
+
+      <h2 id="lab"><span class="h2num">LAB</span>A canary you can revert</h2>
+      <div class="lab">
+        <span class="lab__k">50 minutes · your chapter 05 pipeline + chapter 07 cluster</span>
+        <h4>Promote an artifact, ship a canary, then undo it under time pressure</h4>
+        <ol>
+          <li>Extend your CI workflow: after tests pass, build the image and push it tagged <code>${{ github.sha }}</code> to <code>ghcr.io</code>. No <code>latest</code> anywhere.</li>
+          <li>Add a <code>deploy-staging</code> job that runs only on <code>main</code>, sets that exact tag on your Deployment, waits for <code>kubectl rollout status</code>, then curls <code>/health</code> as a smoke test. Make the job fail if the smoke test fails — a deploy that cannot fail is not a gate.</li>
+          <li>Add a <code>deploy-production</code> job with <code>needs: deploy-staging</code> and a GitHub <code>environment:</code> that requires manual approval. Merge something and approve it. You now have continuous delivery.</li>
+          <li><b>Hand-rolled canary:</b> create a second Deployment <code>api-canary</code> with 1 replica on the new tag, sharing the Service's label so it receives roughly 1/(N+1) of traffic. Verify with a loop of <code>curl</code> that you see both versions respond.</li>
+          <li><b>Make the canary bad on purpose:</b> point it at an image whose <code>/health</code> returns 500. Watch the error rate in your loop. Now delete the canary Deployment and watch it clear. Time the whole detect-and-revert cycle and write the number down.</li>
+          <li><b>Practise the real rollback:</b> promote the bad version to the main Deployment, then recover with <code>kubectl rollout undo</code>. Do it twice, until you can do it without looking anything up.</li>
+          <li><b>Migration drill:</b> take any table and rename a column properly — deploy 1 adds the new column and writes both, deploy 2 reads the new one, deploy 3 drops the old. Confirm after each deploy that the previous version of the app would still work.</li>
+          <li><b>Stretch:</b> install Argo CD in your local cluster, point it at a config repo, and deploy by committing an image tag. Then <code>git revert</code> and watch the cluster roll itself back with nobody touching <code>kubectl</code>.</li>
+        </ol>
+        <p style="margin-top:.8rem"><b>Steps 5 and 6 are the deliverable.</b> Anyone can deploy; the interview answer that lands is "we detected a bad canary in 90 seconds and reverted in 30, and here is how I know".</p>
+      </div>
+
+      <h2 id="check"><span class="h2num">CHECK</span>Check yourself</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">During a rolling update, a migration renames a column in one step. What happens?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>The still-running old pods query a column that no longer exists and start returning errors — and rolling back does not fix it</span></button>
+          <button class="opt" type="button"><span>Kubernetes pauses the rollout until the migration finishes</span></button>
+          <button class="opt" type="button"><span>Nothing — migrations are applied atomically with the deploy</span></button>
+          <button class="opt" type="button"><span>Only new pods are affected, so users see no errors</span></button>
+        </div>
+        <p class="quiz__why">A rolling update deliberately runs both versions at once, so the schema must satisfy both. That is why breaking changes are split into expand → migrate → contract. The nastiest part is the rollback trap: reverting the code returns you to a version that also cannot read the new schema, so you are stuck fixing forward during an incident.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">Why is a canary release usually a better bet than deploying to 100% and watching?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>It limits how many users can be affected while giving you real production traffic as the test</span></button>
+          <button class="opt" type="button"><span>It is faster to complete</span></button>
+          <button class="opt" type="button"><span>It removes the need for tests in CI</span></button>
+          <button class="opt" type="button"><span>It uses less infrastructure than a normal deploy</span></button>
+        </div>
+        <p class="quiz__why">A canary trades a little time for a much smaller blast radius: if the new version is bad, 5% of requests suffer briefly instead of all of them. It is strictly slower than a big-bang deploy, and it depends on having per-version metrics to compare — which is why chapter 10 comes next.</p>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="quiz__q">What is the main operational advantage of GitOps over a pipeline that runs <code>kubectl apply</code>?</p>
+        <div class="quiz__opts">
+          <button class="opt" type="button" data-correct><span>Git holds the desired state, so the cluster's contents are reviewable, drift is detected, and rollback is a revert</span></button>
+          <button class="opt" type="button"><span>It removes the need for a container registry</span></button>
+          <button class="opt" type="button"><span>It makes deploys faster</span></button>
+          <button class="opt" type="button"><span>It eliminates the need for staging</span></button>
+        </div>
+        <p class="quiz__why">The value is auditability and reconciliation: every production change is a commit someone approved, a hand-edit shows up as out-of-sync, and undo is <code>git revert</code>. As a bonus, no external CI system needs standing cluster credentials — the agent pulls rather than being pushed to.</p>
+      </div>
+
+      <div class="complete-bar">
+        <button class="btn btn--sm btn--primary" type="button" data-complete="09">Mark this chapter finished</button>
+        <span data-complete-status>saved in this browser only — no account needed</span>
+        <span data-quiz-tally style="margin-left:auto"></span>
+      </div>
+
+      <nav class="chapter-nav" aria-label="Chapter navigation">
+        <a href="08-iac.html"><small>previous</small>← 08 · Infrastructure as code</a>
+        <a href="10-observability.html"><small>next chapter</small>10 · Observability, alerting and on-call →</a>
+      </nav>
+
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="colophon">
+      <span><a href="../index.html">devops diary</a> · chapter 09 of 12</span>
+      <span><a href="../games.html#pipeline">play: pipeline builder</a></span>
+      <span><a href="../cheatsheet.html">cheat sheet</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>
