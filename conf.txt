@@ -1,0 +1,103 @@
+# ==========================================================================
+# devOpsdiary — nginx vhost
+#
+#   source   : /etc/nginx/sites-available/devopsdiary.conf
+#   enabled  : /etc/nginx/sites-enabled/devopsdiary.conf -> sites-available/devopsdiary.conf
+#   domain   : https://devops.13-61-25-153.sslip.io
+#   upstream : 127.0.0.1:5009 (pm2: devopsdiary — pm2 serve, static)
+#
+# Snapshot taken 2026-07-31. This is a reference copy — nginx never reads it.
+# Edit the source file above, then: sudo nginx -t && sudo systemctl reload nginx
+# ==========================================================================
+
+# devopsdiary — static DevOps course site (12 chapters, arcade, cheat sheet).
+# Files are served by `pm2 serve /var/www/devOpsdiary 5009` (process: devopsdiary);
+# nginx terminates TLS and proxies to it.
+server {
+    server_name devops.13-61-25-153.sslip.io;
+
+    # Scoped to this vhost only — the shared nginx.conf sets server_tokens
+    # build for every other site on the box and that's out of scope here.
+    server_tokens off;
+
+    # pm2 serve stamps every response with a wide-open CORS header. Harmless
+    # for static content, but not something we chose — drop it and let the
+    # browser apply the normal same-origin default.
+    proxy_hide_header Access-Control-Allow-Origin;
+    proxy_hide_header Access-Control-Allow-Methods;
+
+    # Hardening headers. No inline scripts and no user data on this site, so
+    # the CSP can be tight; 'unsafe-inline' on style-src covers the inline
+    # style="" attributes used for one-off layout tweaks in the markup.
+    add_header Strict-Transport-Security "max-age=15552000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
+    add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'" always;
+
+    # Defence in depth: no dotfiles are served, but the site root is the whole
+    # project directory, so deny them explicitly. ACME stays reachable.
+    location ~ ^/\.(?!well-known/) { return 404; }
+
+    # The APK's source tree lives in the web root. Nothing secret is in it (the
+    # signing key is in ~/keys), but the build scripts and the intermediate
+    # unsigned APKs are not part of the site. Must stay ABOVE both the .apk and
+    # the static-asset blocks, or android/build/*.apk and the launcher PNGs
+    # under android/res/ match those instead.
+    location ~ ^/android/ { return 404; }
+
+    # Serve the Android app with the correct MIME type and a download prompt:
+    # pm2 serve hands .apk out as text/plain, which browsers try to render.
+    location ~* \.apk$ {
+        root /var/www/devOpsdiary;
+        default_type application/vnd.android.package-archive;
+        add_header Content-Disposition 'attachment';
+    }
+
+    # Static assets are fingerprint-free, so cache briefly and revalidate.
+    location ~* \.(css|js|svg|png|jpg|webp|ico)$ {
+        expires 1h;
+        add_header Cache-Control "public, must-revalidate";
+        proxy_pass http://127.0.0.1:5009;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:5009;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    gzip on;
+    gzip_types text/css application/javascript image/svg+xml;
+
+    listen [::]:443 ssl; # managed by Certbot
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/devops.13-61-25-153.sslip.io/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/devops.13-61-25-153.sslip.io/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+
+}
+
+server {
+    if ($host = devops.13-61-25-153.sslip.io) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+    server_name devops.13-61-25-153.sslip.io;
+
+    listen 80;
+    listen [::]:80;
+    return 404; # managed by Certbot
+
+
+}

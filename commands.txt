@@ -1,0 +1,102 @@
+==========================================================================
+DevOps Diary — command reference
+==========================================================================
+Path      : /var/www/devOpsdiary
+Domain    : https://devops.13-61-25-153.sslip.io
+Port      : 5009 (pm2 serve — static files, no application code)
+pm2 name  : devopsdiary
+nginx     : /etc/nginx/sites-available/devopsdiary.conf  (see conf.txt)
+Repo      : git@github.com:Rudramj03/devOpsdiary.git
+Stack     : plain HTML + one stylesheet + two scripts. No build step,
+            no dependencies, no backend.
+
+!! The whole project directory is the web root (pm2 serve serves it verbatim).
+!! Anything you drop in here is publicly downloadable — including this file
+!! and conf.txt. Never put a keystore, .env or key material in this tree.
+
+
+--------------------------------------------------------------------------
+RUN LOCALLY
+--------------------------------------------------------------------------
+python3 -m http.server 8000
+# then open http://localhost:8000
+
+Opening index.html over file:// mostly works, but a real server avoids
+relative-path and localStorage quirks.
+
+
+--------------------------------------------------------------------------
+SERVE / PM2
+--------------------------------------------------------------------------
+pm2 serve /var/www/devOpsdiary 5009 --name devopsdiary   # first time
+pm2 restart devopsdiary
+pm2 stop devopsdiary
+pm2 logs devopsdiary
+pm2 describe devopsdiary
+pm2 save
+
+There is no ecosystem.config.js here — the process was created with the
+`pm2 serve` command above, so `pm2 save` is what makes it survive a reboot.
+
+Static files are read off disk per request, so editing HTML/CSS/JS needs NO
+restart — just hard-refresh the browser.
+
+
+--------------------------------------------------------------------------
+ANDROID APK
+--------------------------------------------------------------------------
+KS_PASS=your-keystore-password ./android/build.sh      # -> devopsdiary.apk
+
+Gradle-free build (aapt2 + d8), friendly to this low-RAM box. Needs
+/opt/android-sdk (build-tools 34), a JDK, and Python with Pillow. The script
+renders launcher icons, compiles, dexes, aligns, signs, verifies, and copies
+the APK to the site root where the footer links to it.
+
+Keystore: ~/keys/devopsdiary.keystore   (override with KEYSTORE=...)
+It lives outside this repo on purpose — see the warning at the top.
+Keep it backed up: a build with no keystore at that path quietly generates a
+NEW one, producing an APK that cannot update an installed copy.
+
+Full notes: android/README-apk.md
+
+
+--------------------------------------------------------------------------
+NGINX / TLS
+--------------------------------------------------------------------------
+sudo nano /etc/nginx/sites-available/devopsdiary.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d devops.13-61-25-153.sslip.io     # first issue
+sudo certbot certificates
+sudo certbot renew --dry-run
+
+The vhost does four things beyond proxying, all deliberate:
+  - strips the wide-open CORS header pm2 serve stamps on every response
+  - sets a tight CSP (no inline scripts; 'unsafe-inline' on style-src only
+    covers the one-off style="" attributes in the markup)
+  - 404s dotfiles and /android/ — the build tree is not part of the site.
+    Those blocks must stay ABOVE the .apk block or android/build/*.apk and
+    the launcher PNGs match there first.
+  - serves .apk as application/vnd.android.package-archive with a download
+    prompt, because pm2 serve hands it out as text/plain
+
+# verify the CSP and the APK content type actually survive a change:
+curl -sI https://devops.13-61-25-153.sslip.io | grep -i content-security
+curl -sI https://devops.13-61-25-153.sslip.io/devopsdiary.apk | grep -i content-
+curl -sI https://devops.13-61-25-153.sslip.io/.gitignore     # expect 404
+curl -sI https://devops.13-61-25-153.sslip.io/android/build.sh  # expect 404
+
+
+--------------------------------------------------------------------------
+CHECKS
+--------------------------------------------------------------------------
+curl -I localhost:5009
+curl -I https://devops.13-61-25-153.sslip.io
+ss -tlnp | grep 5009
+
+
+--------------------------------------------------------------------------
+GIT
+--------------------------------------------------------------------------
+git status
+git add -A && git commit -m "message"
+git push origin main
